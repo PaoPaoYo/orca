@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
 
+import { TASKHUB_PRODUCT_NAME } from '../../../shared/app-lifecycle/identity/product-brand'
+
+export const isTaskHubDesktop = path.basename(process.execPath) === TASKHUB_PRODUCT_NAME
+
 const BASE_APP_NAME = 'Orca'
+export const desktopProductName = isTaskHubDesktop ? TASKHUB_PRODUCT_NAME : BASE_APP_NAME
 const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
 const MAX_LABEL_LENGTH = 80
 
@@ -52,12 +57,17 @@ function createDevAppUserModelId(identityKey: string | null): string {
 
 export function getDevInstanceIdentity(
   isDev: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  packagedName?: string
 ): DevInstanceIdentity {
   if (!isDev) {
+    const name =
+      packagedName === 'Orca TaskHub' || packagedName === TASKHUB_PRODUCT_NAME
+        ? TASKHUB_PRODUCT_NAME
+        : BASE_APP_NAME
     return {
-      name: BASE_APP_NAME,
-      appName: BASE_APP_NAME,
+      name,
+      appName: name,
       isDev: false,
       devLabel: null,
       devBranch: null,

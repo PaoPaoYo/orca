@@ -8,6 +8,8 @@ import i18next, {
 } from 'i18next'
 import { withEnglishPluralDefault } from './i18n-plural-family'
 import { isPseudoLocalizationLocale, pseudoLocalizeString } from './pseudo-localization'
+import { brandProductCopy } from '../app-lifecycle/identity/product-brand'
+import { isCatalogObject } from './i18n-catalog-object'
 import { DEFAULT_UI_LOCALE } from './ui-locale'
 import type { PluginLanguagePackRegistration } from '../plugins/artifacts/plugin-language-pack-artifact'
 import { replacePluginLanguagePackResources } from '../plugins/plugin-language-pack-i18n-resources'
@@ -22,11 +24,25 @@ export type OrcaI18n = {
   resolveResourceLanguage: (locale: string) => string
 }
 
+function brandCatalog(catalog: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(catalog).map(([key, value]) => [
+      key,
+      typeof value === 'string'
+        ? brandProductCopy(value)
+        : isCatalogObject(value)
+          ? brandCatalog(value)
+          : value
+    ])
+  )
+}
+
 /** Main and renderer share one setup; only how a built-in catalog loads differs. */
 export function createOrcaI18n(options: {
   /** Undefined for English and unknown locales, which use caller fallbacks. */
   loadCatalog: (language: string) => Promise<Record<string, unknown>> | undefined
   englishResources: Record<string, unknown>
+  taskHubBrand?: boolean
   modules?: Module[]
   initOptions?: InitOptions
 }): OrcaI18n {
@@ -43,7 +59,7 @@ export function createOrcaI18n(options: {
         return
       }
       load.then(
-        (catalog) => callback(null, catalog),
+        (catalog) => callback(null, options.taskHubBrand ? brandCatalog(catalog) : catalog),
         (error) => callback(error instanceof Error ? error : new Error(String(error)), false)
       )
     }
@@ -61,7 +77,13 @@ export function createOrcaI18n(options: {
     load: 'currentOnly',
     // Serve eager English from resources while the backend lazily supplies other languages.
     partialBundledLanguages: true,
-    resources: { [DEFAULT_UI_LOCALE]: { translation: options.englishResources } },
+    resources: {
+      [DEFAULT_UI_LOCALE]: {
+        translation: options.taskHubBrand
+          ? brandCatalog(options.englishResources)
+          : options.englishResources
+      }
+    },
     // An empty catalog value falls back to English instead of rendering blank.
     returnEmptyString: false,
     interpolation: { escapeValue: false },
@@ -71,7 +93,11 @@ export function createOrcaI18n(options: {
   return {
     i18n,
     translate: (key, fallback, translateOptions) => {
-      const value = i18n.t(key, withEnglishPluralDefault(fallback, translateOptions))
+      const values = withEnglishPluralDefault(fallback, translateOptions)
+      if (options.taskHubBrand && typeof values.defaultValue === 'string') {
+        values.defaultValue = brandProductCopy(values.defaultValue)
+      }
+      const value = i18n.t(key, values)
       return isPseudoLocalizationLocale(i18n.language) ? pseudoLocalizeString(value) : value
     },
     setPluginLanguagePacks: (packs) => {

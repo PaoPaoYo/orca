@@ -22,6 +22,7 @@ import type { UiLanguage } from '../../../shared/i18n/ui-language'
 import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { supportedIntlLocale } from './intl-locale-support'
+import { TASKHUB_PRODUCT_NAME } from '../../../shared/app-lifecycle/identity/product-brand'
 import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
@@ -70,6 +71,10 @@ function loadLocaleCatalog(language: string): Promise<Record<string, unknown>> |
 
 const orcaI18n = createOrcaI18n({
   loadCatalog: loadLocaleCatalog,
+  taskHubBrand:
+    typeof document !== 'undefined' &&
+    document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content ===
+      TASKHUB_PRODUCT_NAME,
   // Inline defaults cover most English; sync:localization-runtime-catalog retains plural/dynamic/edited entries. en.json remains the translator source for lazy catalogs.
   englishResources: enRuntimeRequired,
   modules: [initReactI18next],

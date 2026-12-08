@@ -1,4 +1,5 @@
 import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
+import { desktopProductName } from '../startup/profile-startup/dev-instance-identity'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
 import { translateMain } from '../i18n/main-i18n'
@@ -58,10 +59,8 @@ let nativeThemeUpdatedListener: (() => void) | null = null
 
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
-  if (!devIndicator) {
-    return 'Orca'
-  }
-  return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
+  const devSuffix = devIndicator?.label ? ` DEV (${devIndicator.label})` : ' DEV'
+  return devIndicator ? `${desktopProductName}${devSuffix}` : desktopProductName
 }
 
 // Downscale the app image for Windows' 16px notification-area slot.
