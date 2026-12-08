@@ -11,6 +11,13 @@ import {
   type TaskHubDetail,
   type TaskHubRole
 } from '../../../../../shared/taskhub/taskhub-types'
+import { TaskHubConversationPanel } from './TaskHubConversationPanel'
+import { TaskHubTimeline } from './TaskHubTimeline'
+import { useAllAgentPaneThreads } from '@/components/activity/threads/use-agent-pane-threads'
+import { threadAgentStateLabel } from '@/components/activity/threads/activity-thread-presentation'
+import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
+import { readTaskHubBinding } from '@/lib/taskhub/taskhub-local-state'
+import { findTaskHubConversation } from './taskhub-conversations'
 import { taskHubError, taskHubStatus, useTaskHubRead } from './taskhub-resource'
 
 const readTasks = () => window.api?.taskHub?.list()
@@ -44,7 +51,17 @@ function taskHubDraft(task: TaskHubDetail): string {
   )
 }
 
-function TaskHubTaskDetail({ id, onBack }: { id: string; onBack: () => void }): React.JSX.Element {
+function TaskHubTaskDetail({
+  id,
+  accountId,
+  threads,
+  onBack
+}: {
+  id: string
+  accountId: string
+  threads: AgentPaneThread[]
+  onBack: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const openModal = useAppStore((state) => state.openModal)
   const read = useCallback(() => window.api?.taskHub?.detail(id), [id])
@@ -93,6 +110,33 @@ function TaskHubTaskDetail({ id, onBack }: { id: string; onBack: () => void }): 
             </div>
           </div>
           <h2 className="break-words text-lg font-semibold">{task.title}</h2>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span>{taskHubStatus(t, task.status)}</span>
+            {task.scopeName ? <span>{task.scopeName}</span> : null}
+            {task.ownerName ? (
+              <span>{t('taskHub.taskOwner', 'Owner: {{name}}', { name: task.ownerName })}</span>
+            ) : null}
+            {task.reviewerName ? (
+              <span>
+                {t('taskHub.taskReviewer', 'Reviewer: {{name}}', { name: task.reviewerName })}
+              </span>
+            ) : null}
+            {task.progressPercent !== null ? (
+              <span>
+                {t('taskHub.taskProgress', '{{percent}}% complete', {
+                  percent: task.progressPercent
+                })}
+              </span>
+            ) : null}
+            {task.plannedEndAt ? (
+              <span>
+                {t('taskHub.plannedEnd', 'Planned end: {{date}}', {
+                  date: task.plannedEndAt.slice(0, 10)
+                })}
+              </span>
+            ) : null}
+          </div>
+          <TaskHubConversationPanel accountId={accountId} taskId={id} threads={threads} />
           <div className="space-y-4 text-sm">
             {task.description ? (
               <p className="whitespace-pre-wrap break-words">{task.description}</p>
@@ -109,13 +153,17 @@ function TaskHubTaskDetail({ id, onBack }: { id: string; onBack: () => void }): 
                 <ul className="list-disc space-y-1 pl-5">
                   {task.checklist.map((item) => (
                     <li key={item.id} className="break-words">
-                      {item.title}
+                      {item.title}{' '}
+                      <span className="text-xs text-muted-foreground">
+                        {taskHubStatus(t, item.status)}
+                      </span>
                     </li>
                   ))}
                 </ul>
               </section>
             ) : null}
           </div>
+          <TaskHubTimeline id={id} />
         </>
       ) : null}
     </div>
@@ -125,12 +173,14 @@ function TaskHubTaskDetail({ id, onBack }: { id: string; onBack: () => void }): 
 export function TaskHubTasks(): React.JSX.Element {
   const t = useTranslate()
   const { result, refresh } = useTaskHubRead(readTasks)
+  const { allThreads } = useAllAgentPaneThreads({ inbox: true })
   const [role, setRole] = useState<TaskHubRole>('task_owner')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const search = useDeferredValue(query.trim().toLowerCase())
+  const accountId = result?.ok ? result.data.accountId : null
   const tasks = result?.ok
-    ? result.data.filter(
+    ? result.data.tasks.filter(
         (task) =>
           task.roles.includes(role) &&
           (!search || `${task.code} ${task.title}`.toLowerCase().includes(search))
@@ -138,8 +188,14 @@ export function TaskHubTasks(): React.JSX.Element {
     : []
   return (
     <div className="scrollbar-sleek h-full min-h-0 overflow-y-auto p-4" data-taskhub-tasks="">
-      {selectedId ? (
-        <TaskHubTaskDetail id={selectedId} onBack={() => setSelectedId(null)} />
+      {selectedId && accountId ? (
+        <TaskHubTaskDetail
+          key={JSON.stringify([accountId, selectedId])}
+          id={selectedId}
+          accountId={accountId}
+          threads={allThreads}
+          onBack={() => setSelectedId(null)}
+        />
       ) : (
         <div className="mx-auto w-full max-w-4xl space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -189,23 +245,40 @@ export function TaskHubTasks(): React.JSX.Element {
           ) : null}
           {tasks.length ? (
             <ul className="divide-y divide-border overflow-hidden rounded-md border border-border">
-              {tasks.map((task) => (
-                <li key={task.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedId(task.id)}
-                    className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-left text-sm hover:bg-accent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                      {task.code}
-                    </span>
-                    <span className="min-w-0 flex-1 break-words">{task.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {taskHubStatus(t, task.status)}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {tasks.map((task) => {
+                const binding = accountId ? readTaskHubBinding(accountId, task.id) : null
+                const thread = findTaskHubConversation(binding, allThreads)
+                return (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(task.id)}
+                      className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-left text-sm hover:bg-accent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                        {task.code}
+                      </span>
+                      <span className="min-w-0 flex-1 break-words">
+                        {task.title}
+                        {binding ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {thread?.paneTitle ?? binding.title} ·{' '}
+                            {thread
+                              ? threadAgentStateLabel(thread, t)
+                              : t('taskHub.sessionUnavailable', 'Conversation unavailable')}
+                          </span>
+                        ) : null}
+                      </span>
+                      {task.priority ? (
+                        <span className="text-xs text-muted-foreground">{task.priority}</span>
+                      ) : null}
+                      <span className="text-xs text-muted-foreground">
+                        {taskHubStatus(t, task.status)}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           ) : null}
         </div>

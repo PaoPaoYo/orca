@@ -1,3 +1,4 @@
+import { rememberTaskHubSource } from '@/lib/taskhub/taskhub-local-state'
 import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -70,6 +71,7 @@ export function TaskPageSourceBar({
                     if (sourceAvailabilityNotice?.blocking) {
                       return
                     }
+                    rememberTaskHubSource(false)
                     taskSourceManuallyChangedRef.current = true
                     openTaskPage(
                       {

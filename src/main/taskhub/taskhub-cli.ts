@@ -9,7 +9,12 @@ import {
   type TaskHubFailure,
   type TaskHubResult
 } from '../../shared/taskhub/taskhub-types'
-import { parseTaskHubDetail, parseTaskHubWorkbench, taskHubId } from './taskhub-data'
+import {
+  parseTaskHubDetail,
+  parseTaskHubTimeline,
+  parseTaskHubWorkbenchAccount,
+  taskHubId
+} from './taskhub-data'
 
 const profile = lazyZodSchema(() => z.object({ baseUrl: z.string() }))
 const envelope = lazyZodSchema(() => z.object({ status: z.literal('ok'), data: z.unknown() }))
@@ -64,7 +69,15 @@ export function registerTaskHubHandlers(ipc: IpcHandleRegistrar): void {
       return { name: account.name }
     })
   )
-  ipc.handle('taskhub:list', () => readTaskHub(['workbench', 'me'], parseTaskHubWorkbench))
+  ipc.handle('taskhub:list', () => readTaskHub(['workbench', 'me'], parseTaskHubWorkbenchAccount))
+  ipc.handle('taskhub:timeline', (_event, rawId: unknown) => {
+    const id = taskHubId.safeParse(rawId)
+    return id.success
+      ? readTaskHub(['task', 'timeline', '--id', id.data], (data) =>
+          parseTaskHubTimeline(data, id.data)
+        )
+      : { ok: false, error: 'request-failed' }
+  })
   ipc.handle('taskhub:detail', (_event, rawId: unknown) => {
     const id = taskHubId.safeParse(rawId)
     if (!id.success) {

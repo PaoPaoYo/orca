@@ -1,3 +1,4 @@
+import { restoreTaskHubSource } from '@/lib/taskhub/taskhub-local-state'
 import { useAppStore } from '@/store/index'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 
@@ -21,21 +22,25 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry === 'tasks') {
+    const remembered = restoreTaskHubSource({})
     useAppStore.setState((state) => ({
       activeView: 'tasks',
       githubTaskDrawerWorkItem: null,
-      taskPageData: {
-        ...state.taskPageData,
-        openGitHubWorkItem: undefined,
-        openGitHubSourceContext: undefined,
-        openGitHubInitialTab: undefined,
-        openGitLabWorkItem: undefined,
-        openGitLabSourceContext: undefined,
-        openLinearIssue: undefined,
-        openLinearSourceContext: undefined,
-        openJiraIssue: undefined,
-        openJiraSourceContext: undefined
-      }
+      taskPageData: remembered.showTaskHub
+        ? remembered
+        : {
+            ...state.taskPageData,
+            showTaskHub: undefined,
+            openGitHubWorkItem: undefined,
+            openGitHubSourceContext: undefined,
+            openGitHubInitialTab: undefined,
+            openGitLabWorkItem: undefined,
+            openGitLabSourceContext: undefined,
+            openLinearIssue: undefined,
+            openLinearSourceContext: undefined,
+            openJiraIssue: undefined,
+            openJiraSourceContext: undefined
+          }
     }))
     return
   }
@@ -44,6 +49,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       activeView: 'tasks',
       taskPageData: {
         ...state.taskPageData,
+        showTaskHub: undefined,
         taskSource: 'github',
         preselectedRepoId: entry.workItem.repoId,
         openGitHubWorkItem: entry.workItem,
@@ -65,6 +71,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        showTaskHub: undefined,
         taskSource: 'gitlab',
         preselectedRepoId: entry.workItem.repoId,
         openGitHubWorkItem: undefined,
@@ -86,6 +93,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        showTaskHub: undefined,
         taskSource: 'jira',
         openGitHubWorkItem: undefined,
         openGitHubSourceContext: undefined,
@@ -105,6 +113,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     githubTaskDrawerWorkItem: null,
     taskPageData: {
       ...state.taskPageData,
+      showTaskHub: undefined,
       taskSource: 'linear',
       openGitHubWorkItem: undefined,
       openGitHubSourceContext: undefined,
