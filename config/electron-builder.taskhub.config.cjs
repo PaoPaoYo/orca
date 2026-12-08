@@ -6,6 +6,7 @@ module.exports = {
   productName: 'OrcaTaskHub',
   protocols: [],
   publish: null,
+  // Keep the existing profile while macOS uses the product name for its Electron helpers.
   extraMetadata: { ...config.extraMetadata, productName: 'Orca TaskHub' },
   directories: { ...config.directories, output: 'dist/taskhub-local' },
   mac: {
@@ -15,8 +16,6 @@ module.exports = {
     artifactName: 'OrcaTaskHub-macOS-${arch}.${ext}',
     extendInfo: {
       ...config.mac.extendInfo,
-      // The installed TaskHub fork already uses this name for safeStorage and its profile.
-      CFBundleName: 'Orca TaskHub',
       CFBundleDisplayName: 'OrcaTaskHub'
     },
     fileAssociations: [],
