@@ -9,6 +9,7 @@ import {
   GitHubIntegrationCard,
   GitLabIntegrationCard
 } from '@/components/integrations/source-control/cli-source-control-integration-cards'
+import { TaskHubIntegrationCard } from '@/components/integrations/task-trackers/taskhub-integration-card'
 import { JiraIntegrationCard } from '@/components/integrations/task-trackers/jira-integration-card'
 import { LinearIntegrationCard } from '@/components/integrations/task-trackers/linear-integration-card'
 import {
@@ -157,6 +158,7 @@ export function ConnectIntegrationsList(): React.JSX.Element {
           <IntegrationCardGroup>
             <LinearIntegrationCard />
             <JiraIntegrationCard />
+            {window.api?.taskHub ? <TaskHubIntegrationCard /> : null}
           </IntegrationCardGroup>
           <p className="px-1 pt-0.5 text-[12px] leading-snug text-muted-foreground">
             {t(

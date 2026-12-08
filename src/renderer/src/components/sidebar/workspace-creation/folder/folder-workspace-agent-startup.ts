@@ -37,18 +37,24 @@ export function getFolderWorkspaceAgentLaunchFact(
 }
 
 export function resolveFolderWorkspaceLaunchDraft(
-  linkedWorkItem: LinkedWorkItemSummary,
-  note: string
+  linkedWorkItem: LinkedWorkItemSummary | null,
+  note: string,
+  initialAgentDraft?: string
 ): string | null {
-  const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, note)
+  const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(
+    linkedWorkItem,
+    note,
+    initialAgentDraft
+  )
   return (draftPrompt ?? prompt.trim()) || null
 }
 
 export function buildFolderWorkspaceLinkedStartupPlan(args: {
   agent: TuiAgent
   settings?: AgentStartupSettings
-  linkedWorkItem: LinkedWorkItemSummary
+  linkedWorkItem: LinkedWorkItemSummary | null
   note: string
+  initialAgentDraft?: string
   agentCmdOverrides: Record<string, string> | undefined
   agentArgs?: string | null
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
@@ -70,7 +76,11 @@ export function buildFolderWorkspaceLinkedStartupPlan(args: {
   if (args.agentEnv) {
     inputs.agentEnv = args.agentEnv
   }
-  const linkedDraftPrompt = resolveFolderWorkspaceLaunchDraft(args.linkedWorkItem, args.note)
+  const linkedDraftPrompt = resolveFolderWorkspaceLaunchDraft(
+    args.linkedWorkItem,
+    args.note,
+    args.initialAgentDraft
+  )
   const draftLaunchPlan = linkedDraftPrompt
     ? buildAgentDraftLaunchPlan({
         ...inputs,

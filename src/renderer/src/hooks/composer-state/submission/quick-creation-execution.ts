@@ -1,6 +1,5 @@
 import type { QuickCreationExecutionInput } from '../composer-model'
 
-import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { useCallback, useState } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -11,7 +10,7 @@ import { runBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { createRepeatCreateTracker } from '@/lib/workspace/creation/create-more-telemetry'
 import { translate } from '@/i18n/i18n'
-import { prepareQuickComposerStartup } from './quick-startup-plan'
+import { prepareQuickComposerStartup, resolveQuickComposerPrompt } from './quick-startup-plan'
 import {
   clearComposerMemberBaseBranches,
   getComposerMemberBaseBranches
@@ -28,6 +27,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
     ephemeralVmRecipes,
     ephemeralVmsEnabled,
     isSubmissionCancelled,
+    initialAgentDraft,
     linkedGitLabIssue,
     linkedGitLabMR,
     normalizedSparseDirectories,
@@ -105,10 +105,12 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         trimmedNote
       } = prepared
 
-      const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
-
-      const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote)
+      const quickPrompt = resolveQuickComposerPrompt(
+        agent,
+        submitLinkedWorkItem,
+        trimmedNote,
+        initialAgentDraft
+      )
 
       const startupPolicySettlement = await settleComposerSubmit(
         persistSetupAgentStartupPolicy(),
@@ -144,7 +146,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         }
       }
 
-      const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
+      const promptDelivery = quickPrompt.draftPrompt ? 'draft' : 'auto-submit'
       // Why: the verdict is persisted on the request as data and re-entered once the worktree exists.
       const agentLaunchRoute = !agent
         ? 'terminal-tui'
@@ -158,15 +160,14 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
                 ? 'runtime:pending-ephemeral-vm'
                 : (workspaceRunContext?.hostId ?? selectedRepoExecutionHostId ?? undefined)
             },
-            prompt: quickDraftPrompt ?? quickPrompt,
+            prompt: quickPrompt.draftPrompt ?? quickPrompt.prompt,
             promptDelivery
           }))
       const structuredLaunch = agentLaunchRoute === 'structured-native-chat'
 
       const quickStartup = await prepareQuickComposerStartup({
         agent,
-        linkedWorkItem: submitLinkedWorkItem,
-        note: trimmedNote,
+        ...quickPrompt,
         repoId,
         executionHostId: selectedRepoExecutionHostId,
         settings,
@@ -249,8 +250,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         pendingFirstAgentMessageRename,
         note: trimmedNote,
         startupPlan: quickStartup.startupPlan,
-        quickPrompt,
-        launchDraftPrompt: quickDraftPrompt,
+        quickPrompt: quickPrompt.prompt,
+        launchDraftPrompt: quickPrompt.draftPrompt,
         promptDelivery,
         quickTelemetry: quickStartup.telemetry,
         suppressTerminalFocusOnCompletion: createMultiple,
@@ -291,6 +292,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       ephemeralVmRecipes,
       ephemeralVmsEnabled,
       isSubmissionCancelled,
+      initialAgentDraft,
       linkedGitLabIssue,
       linkedGitLabMR,
       normalizedSparseDirectories,

@@ -50,4 +50,4 @@ export type QuickCreationExecutionInput = Pick<
   | 'sparseEnabled'
   | 'taskSourceContext'
   | 'telemetrySource'
->
+> & { initialAgentDraft?: string }

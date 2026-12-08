@@ -105,6 +105,9 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
           state.activeView === 'tasks' ? state.previousViewBeforeTasks : state.activeView,
         taskPageData: data
       }))
+      if (data.showTaskHub) {
+        return
+      }
       // Warm work-item SWR cache during first render so the page effect joins it (~300–800ms saved).
       const state = get()
       const preferredVisibleTaskProviders = normalizeVisibleTaskProviders(

@@ -1,4 +1,36 @@
 {
+  "taskHub": {
+    "name": "TaskHub",
+    "cliMissing": "请先在这台电脑上安装公司的 TaskHub CLI。",
+    "unsupported": "TaskHub 支持 Orca 的 Mac 和 Linux 桌面版。",
+    "wrongProfile": "请在 CLI 中切换到公司 TaskHub 配置后重试。",
+    "requestFailed": "无法读取 TaskHub。请检查 CLI 登录和网络连接后重试。",
+    "integrationDescription": "使用这台电脑上的 TaskHub CLI 登录来查看公司任务。",
+    "connected": "已连接",
+    "disconnected": "未连接",
+    "check": "重新检查",
+    "openTasks": "打开任务",
+    "account": "当前账号：{{name}}",
+    "loading": "正在读取 TaskHub…",
+    "back": "返回 TaskHub 任务列表",
+    "retry": "重试",
+    "openInTaskHub": "在 TaskHub 中打开",
+    "startWork": "在 Orca 中开始工作",
+    "acceptance": "验收标准",
+    "checklist": "检查项",
+    "mine": "我负责的",
+    "review": "待我验收",
+    "search": "搜索 TaskHub 任务",
+    "refresh": "刷新任务",
+    "empty": "没有匹配的任务。",
+    "state": {
+      "TODO": "待开始",
+      "IN_PROGRESS": "进行中",
+      "BLOCKED": "已阻塞",
+      "READY_FOR_ACCEPTANCE": "待验收",
+      "REJECTED": "已退回"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

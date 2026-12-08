@@ -46,6 +46,19 @@ export type QuickComposerStartup = {
   telemetry: AgentStartedTelemetry | null
 }
 
+export function resolveQuickComposerPrompt(
+  agent: TuiAgent | null,
+  linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0],
+  note: string,
+  initialAgentDraft?: string
+): ReturnType<typeof resolveQuickCreateLinkedWorkItemPrompt> {
+  return resolveQuickCreateLinkedWorkItemPrompt(
+    agent ? linkedWorkItem : null,
+    note,
+    agent ? initialAgentDraft : undefined
+  )
+}
+
 export function buildQuickComposerStartup(input: QuickComposerStartupInput): QuickComposerStartup {
   const { agent, draftPrompt, prompt, settings } = input
   const inputs =
@@ -113,11 +126,9 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
 }
 
 export async function prepareQuickComposerStartup(
-  input: Omit<QuickComposerStartupInput, 'prompt' | 'draftPrompt'> & {
+  input: QuickComposerStartupInput & {
     repoId: string
     executionHostId: ComposerModel['selectedRepoExecutionHostId']
-    linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0]
-    note: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
     ephemeralVm?: boolean
   }
@@ -129,10 +140,7 @@ export async function prepareQuickComposerStartup(
         executionHostId: input.executionHostId ?? undefined
       })
     : undefined
-  const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(
-    input.agent ? input.linkedWorkItem : null,
-    input.note
-  )
+  const { prompt, draftPrompt = null } = input
   const settings = input.settings
     ? {
         ...input.settings,

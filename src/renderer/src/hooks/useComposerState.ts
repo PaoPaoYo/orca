@@ -35,6 +35,7 @@ export type UseComposerStateOptions = {
   initialProjectGroupId?: string
   initialName?: string
   initialPrompt?: string
+  initialAgentDraft?: string
   initialNote?: string
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   initialGitHubWorkItem?: GitHubWorkItem | null
@@ -81,7 +82,7 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
   const target = useComposerTargetState(options, COMPOSER_DECISIONS)
   const external = useComposerExternalSync(target)
   const source = useComposerSourceState(target, external)
-  const submit = useComposerSubmitOrchestration(target, external, source)
+  const submit = useComposerSubmitOrchestration(target, external, source, options.initialAgentDraft)
   const model = assembleComposerModel(target, external, source, submit)
   const builtCard = buildComposerCardProps(model)
   const cardProps: ComposerCardProps = builtCard.cardProps

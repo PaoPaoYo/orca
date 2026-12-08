@@ -1,7 +1,7 @@
 import type { TaskProvider } from '../../../../shared/work-items/task-providers'
 
 export type LinkedWorkItemContext = {
-  provider: TaskProvider
+  provider: TaskProvider | 'taskhub'
   version: 1
   renderedText: string
 }
@@ -183,9 +183,16 @@ export function resolveQuickCreateLinkedWorkItemPrompt(
       > & { linkedContext?: LinkedWorkItemContext })
     | null
     | undefined,
-  note: string
+  note: string,
+  initialAgentDraft?: string
 ): { prompt: string; draftPrompt: string | null } {
   const trimmedNote = note.trim()
+  if (initialAgentDraft) {
+    return {
+      prompt: '',
+      draftPrompt: [trimmedNote, initialAgentDraft].filter(Boolean).join('\n\n')
+    }
+  }
   const linearBlock = isLinearWorkItemReference(linkedWorkItem)
     ? buildLinearLaunchContextBlock({
         provider: linkedWorkItem?.provider,

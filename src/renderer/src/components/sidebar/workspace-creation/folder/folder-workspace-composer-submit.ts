@@ -48,6 +48,7 @@ export async function submitFolderWorkspaceCreate({
   linkedWorkItem,
   linkedTaskSourceContext,
   note,
+  initialAgentDraft,
   quickAgent,
   launchChoice,
   launchInputs,
@@ -103,12 +104,13 @@ export async function submitFolderWorkspaceCreate({
       }
     : settings
   const startupPlan =
-    quickAgent && launchPlatform && linkedWorkItem
+    quickAgent && launchPlatform && (linkedWorkItem || initialAgentDraft)
       ? buildFolderWorkspaceLinkedStartupPlan({
           agent: quickAgent,
           settings: effectiveSettings,
           linkedWorkItem,
           note,
+          initialAgentDraft,
           agentCmdOverrides,
           agentArgs,
           sessionOptions,
@@ -135,7 +137,9 @@ export async function submitFolderWorkspaceCreate({
         : null
   // Argv prefill embeds the draft in launchCommand, so draftPrompt alone cannot detect it.
   const launchDraftPrompt =
-    quickAgent && linkedWorkItem ? resolveFolderWorkspaceLaunchDraft(linkedWorkItem, note) : null
+    quickAgent && (linkedWorkItem || initialAgentDraft)
+      ? resolveFolderWorkspaceLaunchDraft(linkedWorkItem, note, initialAgentDraft)
+      : null
   const launchRequest = quickAgent
     ? {
         requestId: createBrowserUuid(),

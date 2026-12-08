@@ -79,6 +79,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
 }
 
 export type TaskPageData = {
+  showTaskHub?: boolean
   preselectedRepoId?: string
   prefilledName?: string
   taskSource?: TaskProvider

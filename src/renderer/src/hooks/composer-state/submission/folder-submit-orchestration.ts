@@ -36,7 +36,7 @@ type FolderSubmitOrchestrationInput = Pick<
   | 'settings'
   | 'taskSourceContext'
   | 'telemetrySource'
->
+> & { initialAgentDraft?: string }
 
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -63,6 +63,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
     folderTargetIsRemote,
     folderTargetRuntimeEnvironmentId,
     isSubmissionCancelled,
+    initialAgentDraft,
     lastAutoNameRef,
     linkedWorkItem,
     name,
@@ -167,6 +168,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           linkedWorkItem: submitLinkedWorkItem,
           linkedTaskSourceContext: taskSourceContext,
           note,
+          initialAgentDraft,
           quickAgent: agent,
           launchChoice: options?.launchChoice,
           launchInputs: options?.launchInputs,
@@ -226,6 +228,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
       folderTargetRuntimeEnvironmentId,
       folderSourceRepos.length,
       isSubmissionCancelled,
+      initialAgentDraft,
       linkedWorkItem,
       name,
       note,

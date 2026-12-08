@@ -25,6 +25,7 @@ export type SubmitFolderWorkspaceCreateParams = {
   linkedWorkItem: LinkedWorkItemSummary | null
   linkedTaskSourceContext?: TaskSourceContext | null
   note: string
+  initialAgentDraft?: string
   quickAgent: TuiAgent | null
   launchChoice?: AgentLaunchChoice
   legacyLaunchInputs?: AgentLaunchInputViews

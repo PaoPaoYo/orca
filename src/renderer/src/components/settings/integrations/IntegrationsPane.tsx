@@ -7,6 +7,7 @@ import {
   GitHubIntegrationCard,
   GitLabIntegrationCard
 } from '../../integrations/source-control/cli-source-control-integration-cards'
+import { TaskHubIntegrationCard } from '../../integrations/task-trackers/taskhub-integration-card'
 import { JiraIntegrationCard } from '../../integrations/task-trackers/jira-integration-card'
 import { LinearIntegrationCard } from '../../integrations/task-trackers/linear-integration-card'
 import { IntegrationCardPresentationProvider } from '../../integrations/presentation/integration-card-presentation'
@@ -81,6 +82,11 @@ export function IntegrationsPane({
           <ProviderRow>
             <JiraIntegrationCard hostScope={hostScope} />
           </ProviderRow>
+          {window.api?.taskHub ? (
+            <ProviderRow>
+              <TaskHubIntegrationCard />
+            </ProviderRow>
+          ) : null}
         </SettingsGroup>
       </div>
     </IntegrationCardPresentationProvider>

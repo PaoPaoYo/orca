@@ -60,6 +60,10 @@ export function registerLazyRareIpcHandlers(store: Store): void {
     const { registerPetHandlers } = await import('../pets/pet')
     registerPetHandlers(ipc)
   })
+  registerLazyIpcHandleGroup(['taskhub:status', 'taskhub:list', 'taskhub:detail'], async (ipc) => {
+    const { registerTaskHubHandlers } = await import('../../taskhub/taskhub-cli')
+    registerTaskHubHandlers(ipc)
+  })
   registerLazyIpcHandleGroup(LINK_PREVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerLinkPreviewHandlers } = await import('../link-preview')
     registerLinkPreviewHandlers(ipc)

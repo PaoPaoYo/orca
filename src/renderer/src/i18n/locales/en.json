@@ -1,4 +1,36 @@
 {
+  "taskHub": {
+    "name": "TaskHub",
+    "cliMissing": "Install the company TaskHub CLI on this computer first.",
+    "unsupported": "TaskHub is available on the Orca Mac and Linux desktop apps.",
+    "wrongProfile": "Select your company TaskHub profile in the CLI and try again.",
+    "requestFailed": "Could not read TaskHub. Check your TaskHub CLI login and network, then try again.",
+    "integrationDescription": "Browse company tasks using the TaskHub CLI login on this computer.",
+    "connected": "Connected",
+    "disconnected": "Not connected",
+    "check": "Re-check",
+    "openTasks": "Open tasks",
+    "account": "Signed in as {{name}}",
+    "loading": "Loading TaskHub…",
+    "back": "TaskHub tasks",
+    "retry": "Retry",
+    "openInTaskHub": "Open in TaskHub",
+    "startWork": "Start work in Orca",
+    "acceptance": "Acceptance criteria",
+    "checklist": "Checklist",
+    "mine": "Assigned to me",
+    "review": "Awaiting my acceptance",
+    "search": "Search TaskHub tasks",
+    "refresh": "Refresh tasks",
+    "empty": "No matching tasks.",
+    "state": {
+      "TODO": "To do",
+      "IN_PROGRESS": "In progress",
+      "BLOCKED": "Blocked",
+      "READY_FOR_ACCEPTANCE": "Ready for acceptance",
+      "REJECTED": "Returned"
+    }
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

@@ -26,9 +26,10 @@ export function TaskPageListBands({
   const { closeTaskPage, taskSourceAvailabilityNotice, taskSourceContextSummary } = model
   const { taskSource, taskSourceRepoContexts, accountBackedTaskSourceHostId } = model
   const showContext =
-    taskSource === 'github' || taskSource === 'gitlab'
+    !model.pageData.showTaskHub &&
+    (taskSource === 'github' || taskSource === 'gitlab'
       ? taskSourceRepoContexts.some(({ hostId }) => hostId !== 'local')
-      : accountBackedTaskSourceHostId !== 'local'
+      : accountBackedTaskSourceHostId !== 'local')
   return (
     <>
       <RailPageHeader
@@ -61,7 +62,7 @@ export function TaskPageListBands({
           endProps={{ 'data-contextual-tour-target': 'tasks-search-presets' }}
         />
       ) : null}
-      {taskSourceAvailabilityNotice || notices ? (
+      {!model.pageData.showTaskHub && (taskSourceAvailabilityNotice || notices) ? (
         <RailPageNotice>
           {taskSourceAvailabilityNotice ? (
             <div
