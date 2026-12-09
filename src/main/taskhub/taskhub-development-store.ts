@@ -10,7 +10,7 @@ import {
   type TaskHubBinding
 } from '../../shared/taskhub/taskhub-binding'
 import { readFile } from 'node:fs/promises'
-import { writeOwnerOnlyFileDurable } from '../filesystem/owner-only-durable-file-write'
+import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { TaskHubScope, TaskHubWorkspace } from '../../shared/taskhub/taskhub-types'
@@ -166,7 +166,12 @@ export class TaskHubDevelopmentStore {
       const state = await this.read()
       const result = fn(state)
       if (result !== false) {
-        await writeOwnerOnlyFileDurable(this.path, JSON.stringify(state))
+        await writeFileDurable(
+          durableWriteTempPath(this.path),
+          this.path,
+          JSON.stringify(state),
+          0o600
+        )
       }
       return result
     })

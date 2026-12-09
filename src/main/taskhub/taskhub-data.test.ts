@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseTaskHubWorkbench } from './taskhub-data'
+import { parseTaskHubDetail, parseTaskHubWorkbench } from './taskhub-data'
 
 it('uses the canonical task identity and includes only the authenticated user’s actionable roles', () => {
   const item = {
@@ -24,4 +24,18 @@ it('uses the canonical task identity and includes only the authenticated user’
     ['task_001', ['task_owner']],
     ['task_002', ['acceptor']]
   ])
+})
+
+it('uses platform action keys to determine whether the task can start', () => {
+  const detail = parseTaskHubDetail(
+    {
+      id: 'task_001',
+      taskCode: 'TH-DEV-000001',
+      title: 'Build a sample',
+      status: 'TODO',
+      availableActions: [{ key: 'acknowledge_and_start', enabled: true }]
+    },
+    'task_001'
+  )
+  expect(detail.canStart).toBe(true)
 })

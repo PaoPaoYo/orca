@@ -34,7 +34,7 @@ const detail = lazyZodSchema(() =>
     primaryScopeType: z.string().nullish(),
     primaryScopeId: z.string().nullish(),
     projectId: z.string().nullish(),
-    availableActions: z.array(z.object({ action: z.string(), enabled: z.boolean() })).nullish(),
+    availableActions: z.array(z.object({ key: z.string(), enabled: z.boolean() })).nullish(),
     acknowledgedAt: z.string().nullish(),
     acknowledgementStatus: z.string().nullish(),
     dueAt: z.string().nullish(),
@@ -115,9 +115,8 @@ export function parseTaskHubDetail(value: unknown, id: string): TaskHubDetail {
     creatorId: task.createdBy ?? '',
     ...(scope ? { scope } : {}),
     canStart:
-      task.availableActions?.some(
-        (item) => item.action === 'acknowledge_and_start' && item.enabled
-      ) ?? false,
+      task.availableActions?.some((item) => item.key === 'acknowledge_and_start' && item.enabled) ??
+      false,
     acknowledgedAt: task.acknowledgedAt ?? '',
     acknowledgementStatus: task.acknowledgementStatus ?? '',
     dueAt: task.dueAt ?? '',
