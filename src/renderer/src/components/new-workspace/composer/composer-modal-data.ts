@@ -21,6 +21,13 @@ export type ComposerModalData = {
     entry?: AgentPickerEntry
     contextKey?: string
   }
+  workspaceAction?: {
+    title: string
+    description: string
+    agent: TuiAgent
+    existingWorkspace?: { id: string; repoId: string; label: string }
+    run: (worktreeId: string, options: Readonly<Record<string, string>>) => Promise<void>
+  }
   directSetup?: DirectWorkItemSetupRequest
   initialAgentDraft?: string
   prefilledName?: string

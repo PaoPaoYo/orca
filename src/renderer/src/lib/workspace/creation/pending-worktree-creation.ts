@@ -142,6 +142,7 @@ export type WorktreeCreationRequest = {
   // Sequential-create completion must preserve focus in the next workspace name field.
   suppressTerminalFocusOnCompletion?: boolean
   onWorktreeCreated?: (creationId: string) => void
+  onWorkspaceReady?: (worktreeId: string) => Promise<void>
   /** "None" in the composer: when setup runs, open only its tab instead of an extra shell. */
   setupOnly?: boolean
 }

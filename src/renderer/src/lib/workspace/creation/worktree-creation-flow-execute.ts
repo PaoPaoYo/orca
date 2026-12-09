@@ -314,4 +314,5 @@ export async function executeWorktreeCreation(
     hostPlannedStartup: result.hostPlannedStartup === true,
     focusOnCompletion: shouldActivateOnCompletion
   })
+  await preparedRequest.onWorkspaceReady?.(worktree.id)
 }

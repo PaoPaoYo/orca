@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,9 +7,11 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { taskHubTaskUrl } from '../../../../../shared/taskhub/taskhub-types'
 import { TaskHubConversationPanel } from './TaskHubConversationPanel'
 import type { TaskHubBinding } from '../../../../../shared/taskhub/taskhub-binding'
-import type { TaskHubWorkflowMode } from '@/lib/taskhub/taskhub-workflow-launch'
+import {
+  openTaskHubWorkflowComposer,
+  type TaskHubWorkflowMode
+} from '@/lib/taskhub/taskhub-workflow-launch'
 import { TaskHubReviewProposalPanel } from './TaskHubReviewProposalPanel'
-import { TaskHubWorkflowDialog } from './TaskHubWorkflowDialog'
 import { TaskHubPromptSettings } from './TaskHubPromptSettings'
 import { TaskHubWorkspacePanel } from './TaskHubWorkspacePanel'
 import { TaskHubBusinessDetails } from './TaskHubBusinessDetails'
@@ -69,7 +71,7 @@ function TaskHubTaskDetail({
   onBack: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [workflow, setWorkflow] = useState<TaskHubWorkflowMode | null>(initialWorkflow)
+  const pendingWorkflow = useRef(initialWorkflow)
   const read = useCallback(() => window.api?.taskHub?.detail(id), [id])
   const { result, refresh } = useTaskHubRead(read)
   const task = result?.ok ? result.data : null
@@ -80,6 +82,28 @@ function TaskHubTaskDetail({
     [accountId, id]
   )
   const workspace = useTaskHubRead(readWorkspace)
+  const directory = workspace.result?.ok ? workspace.result.data.directory : null
+  const openWorkflow = useCallback(
+    (mode: TaskHubWorkflowMode) => {
+      if (task) {
+        openTaskHubWorkflowComposer({ accountId, task, binding, directory, mode })
+      }
+    },
+    [accountId, task, binding, directory]
+  )
+  useEffect(() => {
+    const mode = pendingWorkflow.current
+    if (mode && task && workspace.result) {
+      pendingWorkflow.current = null
+      if (
+        mode === 'review' &&
+        task.reviewerId === accountId &&
+        task.status === 'READY_FOR_ACCEPTANCE'
+      ) {
+        openWorkflow(mode)
+      }
+    }
+  }, [accountId, openWorkflow, task, workspace.result])
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4">
       <Button variant="ghost" size="sm" onClick={onBack}>
@@ -110,12 +134,12 @@ function TaskHubTaskDetail({
               </Button>
               {task.ownerId === accountId &&
               (task.status === 'IN_PROGRESS' || (task.status === 'TODO' && task.canStart)) ? (
-                <Button size="sm" onClick={() => setWorkflow('plan')}>
+                <Button size="sm" onClick={() => openWorkflow('plan')}>
                   {t('taskHub.planAction', 'Plan with AI')}
                 </Button>
               ) : null}
               {task.reviewerId === accountId && task.status === 'READY_FOR_ACCEPTANCE' ? (
-                <Button size="sm" onClick={() => setWorkflow('review')}>
+                <Button size="sm" onClick={() => openWorkflow('review')}>
                   {t('taskHub.reviewAction', 'Review with AI')}
                 </Button>
               ) : null}
@@ -196,16 +220,6 @@ function TaskHubTaskDetail({
             activity={timeline.result?.ok ? timeline.result.data : undefined}
           />
           <TaskHubTimeline result={timeline.result} refresh={timeline.refresh} />
-          {workflow ? (
-            <TaskHubWorkflowDialog
-              accountId={accountId}
-              task={task}
-              binding={binding}
-              directory={workspace.result?.ok ? workspace.result.data.directory : null}
-              mode={workflow}
-              onClose={() => setWorkflow(null)}
-            />
-          ) : null}
         </>
       ) : null}
     </div>

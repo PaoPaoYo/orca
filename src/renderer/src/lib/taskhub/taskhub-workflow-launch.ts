@@ -2,6 +2,8 @@ import { activateStructuredAgentSessionById } from '@/lib/agent-session/structur
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store'
+import type { ComposerModalData } from '@/components/new-workspace/composer/composer-modal-data'
+import { getWorktreeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
@@ -37,20 +39,76 @@ function workflowPrompt(task: TaskHubDetail, mode: TaskHubWorkflowMode): string 
   return [lead, readTaskHubPrompts()[mode], context].filter(Boolean).join('\n\n')
 }
 
-export async function launchTaskHubWorkflow(input: {
+export function openTaskHubWorkflowComposer(input: {
+  accountId: string
+  task: TaskHubDetail
+  binding: TaskHubBinding | null
+  directory: string | null
+  mode: TaskHubWorkflowMode
+}): void {
+  const state = useAppStore.getState()
+  const localWorkspaces = state.allWorktrees().filter(
+    (workspace) =>
+      getWorktreeExecutionHostId(
+        workspace,
+        state.repos.find((repo) => repo.id === workspace.repoId)
+      ) === 'local'
+  )
+  const preferred =
+    localWorkspaces.find((workspace) => workspace.path === input.directory) ??
+    localWorkspaces.find((workspace) => workspace.id === input.binding?.workspaceId) ??
+    localWorkspaces.find((workspace) => workspace.id === state.activeWorktreeId) ??
+    (localWorkspaces.length === 1 ? localWorkspaces[0] : undefined)
+  const plan = input.mode === 'plan'
+  const data: ComposerModalData = {
+    prefilledName: `${input.task.code} ${input.task.title}`,
+    initialRepoId: preferred?.repoId,
+    telemetrySource: 'sidebar',
+    workspaceAction: {
+      title: plan
+        ? translate('taskHub.planAction', 'Plan with AI')
+        : translate('taskHub.reviewAction', 'Review with AI'),
+      description: plan
+        ? translate(
+            'taskHub.planDescription',
+            'Link the new conversation to this task, start it on TaskHub if needed, and send the planning prompt in Codex Plan mode.'
+          )
+        : translate(
+            'taskHub.reviewDescription',
+            'Open a Codex session to check delivery and recommend an outcome. Confirm that outcome before it is submitted.'
+          ),
+      agent: 'codex',
+      ...(preferred
+        ? {
+            existingWorkspace: {
+              id: preferred.id,
+              repoId: preferred.repoId,
+              label: preferred.displayName
+            }
+          }
+        : {}),
+      run: (workspaceId, options) => launchTaskHubWorkflow({ ...input, workspaceId, options })
+    }
+  }
+  state.openModal('new-workspace-composer', data)
+}
+
+async function launchTaskHubWorkflow(input: {
   accountId: string
   task: TaskHubDetail
   workspaceId: string
   binding: TaskHubBinding | null
   mode: TaskHubWorkflowMode
+  options: Readonly<Record<string, string>>
 }): Promise<void> {
   const { task, mode, workspaceId } = input
+  const chatOptions = { ...input.options, interactionMode: mode === 'plan' ? 'plan' : 'default' }
   const plan = planAgentSessionLaunch(useAppStore.getState(), {
     requestId: createNonSecureContextUuid(),
     agent: 'codex',
     requestedSurface: 'chat',
     workspace: { kind: workspaceKindForWorktreeId(workspaceId), worktreeId: workspaceId },
-    chatLaunchOptions: mode === 'plan' ? { interactionMode: 'plan' } : undefined
+    chatLaunchOptions: chatOptions
   })
   const failure = () =>
     new Error(
@@ -109,12 +167,8 @@ export async function launchTaskHubWorkflow(input: {
     sessionId: result.sessionId,
     target: { kind: 'local' },
     text: workflowPrompt(latest?.ok ? latest.data : task, mode),
-    ...(mode === 'plan'
-      ? {
-          selection: { interactionMode: 'plan' },
-          optionsAgent: 'codex'
-        }
-      : {})
+    selection: chatOptions,
+    optionsAgent: 'codex'
   })
   if (!delivery || (await delivery.outcome) !== 'recorded') {
     throw failure()

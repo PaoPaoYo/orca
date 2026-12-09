@@ -62,6 +62,7 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
+  onWorkspaceReady?: WorktreeCreationRequest['onWorkspaceReady']
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
   launchChoice?: AgentLaunchChoice

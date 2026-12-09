@@ -18,6 +18,7 @@ type NewWorkspaceComposerFooterProps = Pick<
   | 'createDisabled'
   | 'creating'
   | 'primaryActionLabel'
+  | 'additionalAction'
 > & {
   submitShortcutModifierLabel: string
   createDisabledReason?: string
@@ -32,6 +33,7 @@ export function NewWorkspaceComposerFooter({
   createDisabled,
   creating,
   primaryActionLabel,
+  additionalAction,
   submitShortcutModifierLabel,
   createDisabledReason
 }: NewWorkspaceComposerFooterProps): React.JSX.Element {
@@ -90,6 +92,16 @@ export function NewWorkspaceComposerFooter({
               {t('auto.components.NewWorkspaceComposerCard.createMultiple', 'Create more')}
             </span>
           </button>
+        ) : null}
+        {additionalAction ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={additionalAction.disabled}
+            onClick={additionalAction.run}
+          >
+            <span className="truncate">{additionalAction.label}</span>
+          </Button>
         ) : null}
         <Button
           onClick={() => void onCreate()}

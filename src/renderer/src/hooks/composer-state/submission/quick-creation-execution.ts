@@ -267,7 +267,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       }
       clearComposerMemberBaseBranches(activeProjectId)
 
-      request.onWorktreeCreated = onWorktreeCreated
+      Object.assign(request, { onWorktreeCreated, onWorkspaceReady: options?.onWorkspaceReady })
       if (handoff) {
         handoff.start(request)
       } else {

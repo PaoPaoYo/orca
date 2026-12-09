@@ -5,12 +5,6 @@ import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
-import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   useManageHostsSettingsAction,
@@ -37,24 +31,18 @@ import { useComposerState } from '@/hooks/useComposerState'
 import {
   composerAgentSetupAvailable,
   composerFolderTarget,
-  composerLaunchWorkspace,
   quickWorkspacePickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import {
-  pickQuickWorkspaceAgent,
-  resolveQuickWorkspaceAgentSelection
-} from '../../../../../shared/agent-launch/catalog/quick-workspace-agent-selection'
-import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
-import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
+import { useWorkspaceComposerAgent } from './use-workspace-composer-agent'
+import { useComposerWorkspaceAction } from './use-composer-workspace-action'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
@@ -95,6 +83,7 @@ function ComposerModalBody({
     <Dialog open onOpenChange={(open) => !open && handleDismiss()}>
       <DialogContent
         ref={dialogRef}
+        surface={modalData.workspaceAction ? 'security' : undefined}
         className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
         onEscapeKeyDown={(event) => {
           if (dismissVisibleSparsePresetEditor(dialogRef.current)) {
@@ -131,7 +120,7 @@ function QuickTabBody({
   active: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const workspaceAction = modalData.workspaceAction
   const {
     cardProps,
     composerRef,
@@ -165,77 +154,38 @@ function QuickTabBody({
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
-  // User picks outrank newly detected preferences. Derive from an override so detection stays current without an effect-driven extra commit.
-  const [quickAgentOverride, setQuickAgentOverride] = useState<TuiAgent | null | undefined>(
-    modalData.recovery?.agent
-  )
-  // The picker rows' workspace when known, so the offered list and the rows read one host.
-  const launchWorkspace =
-    cardProps.agentRows?.target.workspace ?? composerLaunchWorkspace(cardProps)
-  const offeredAgentIds = useAgentsOfferedForLaunch(launchWorkspace, cardProps.detectedAgentIds)
-  const detected = cardProps.detectedAgentIds ? [...cardProps.detectedAgentIds] : null
-  const choicePending = (agent: TuiAgent): boolean =>
-    agentChoicePending(useAppStore.getState(), agent, launchWorkspace, detected)
-  const observation = useAgentMenuObservation(
-    cardProps.agentRows?.target ?? null,
-    active && Boolean(cardProps.agentRows),
-    cardProps.agentRows?.detectionTarget,
-    { wakeOnOpen: true }
-  )
-  // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
-  const disabledTuiAgents = observation.preferences.disabledTuiAgents
-  // Pending discovery preserves the existing catalog fallback; current facts settle the default.
-  const preferredQuickAgent = pickQuickWorkspaceAgent(
-    settings?.defaultTuiAgent,
-    cardProps.detectedAgentIds,
-    observation.preferencesInherited ? settings?.disabledTuiAgents : disabledTuiAgents,
-    offeredAgentIds,
-    choicePending
-  )
-  // An explicit pick stays valid where it opens as a chat without its CLI.
-  const resolvedQuickAgentSelection = resolveQuickWorkspaceAgentSelection({
-    quickAgentOverride,
-    preferredQuickAgent,
-    detectedAgentIds: cardProps.detectedAgentIds,
-    offeredAgentIds,
-    selectedChoiceUnresolved: Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
-    disabledTuiAgents
+  const {
+    quickAgent,
+    chipAgentIds,
+    quickAgentPick,
+    pickerDraft,
+    quickAgentSurface,
+    pickerModel,
+    launchSelection,
+    handleQuickAgentChange,
+    observation,
+    launchWorkspace
+  } = useWorkspaceComposerAgent(cardProps, modalData, active)
+  const { actionDisabled, startAfterCreate, existingWorkspaceAction } = useComposerWorkspaceAction({
+    modalData,
+    cardProps,
+    onClose,
+    isSubmissionCancelled,
+    pickerDraft,
+    pickerEntry: quickAgentPick.entry,
+    launchSelection
   })
-  if (resolvedQuickAgentSelection.quickAgentOverride !== quickAgentOverride) {
-    // Repair invalid picks before children render an unavailable option.
-    setQuickAgentOverride(resolvedQuickAgentSelection.quickAgentOverride)
-  }
-  const quickAgent = resolvedQuickAgentSelection.quickAgent
-  const chipAgentIds =
-    offeredAgentIds &&
-    new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
-  // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
-  const [quickAgentPick, setQuickAgentPick] = useState<
-    Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
-  >(modalData.recovery ?? { agent: null })
-  const pickerDraft =
-    quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === observation.contextKey
-      ? quickAgentPick.draft
-      : undefined
-  const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
-  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const createDisabled = formDisabled || !launchSelection.ready
-
-  const handleQuickAgentChange = useCallback(
-    (
-      agent: TuiAgent | null,
-      surface?: AgentLaunchSurface,
-      draft?: AgentPickerDraft,
-      entry?: AgentPickerEntry
-    ) => {
-      setQuickAgentOverride(agent)
-      setQuickAgentPick({ agent, surface, draft, entry, contextKey: observation.contextKey })
-    },
-    [observation.contextKey]
-  )
+  const createDisabled = formDisabled || !launchSelection.ready || actionDisabled
 
   const handleCreate = useCallback(async (): Promise<void> => {
     if (createDisabled) {
+      return
+    }
+    if (workspaceAction) {
+      await submitQuick(null, {
+        setupOnly: true,
+        onWorkspaceReady: startAfterCreate
+      })
       return
     }
     await submitQuick(quickAgent, {
@@ -281,6 +231,8 @@ function QuickTabBody({
     })
   }, [
     createDisabled,
+    workspaceAction,
+    startAfterCreate,
     quickAgent,
     launchSelection.choice,
     submitQuick,
@@ -342,18 +294,20 @@ function QuickTabBody({
     <>
       <DialogHeader className="gap-1">
         <DialogTitle className="text-base font-semibold">
-          {isFolderWorkspaceTarget
-            ? t(
-                'auto.components.sidebar.FolderWorkspaceComposerDialog.title',
-                'Create Folder Workspace'
-              )
-            : primaryActionLabel}
+          {workspaceAction?.title ??
+            (isFolderWorkspaceTarget
+              ? t(
+                  'auto.components.sidebar.FolderWorkspaceComposerDialog.title',
+                  'Create Folder Workspace'
+                )
+              : primaryActionLabel)}
         </DialogTitle>
-        <DialogDescription className="sr-only">
-          {t(
-            'components.newWorkspace.createDescription',
-            'Choose the project and workspace name. Select an agent if you want to start one.'
-          )}
+        <DialogDescription className={workspaceAction ? undefined : 'sr-only'}>
+          {workspaceAction?.description ??
+            t(
+              'components.newWorkspace.createDescription',
+              'Choose the project and workspace name. Select an agent if you want to start one.'
+            )}
         </DialogDescription>
       </DialogHeader>
       <NewWorkspaceComposerCard
@@ -377,14 +331,17 @@ function QuickTabBody({
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
-        detectedAgentIds={chipAgentIds}
+        detectedAgentIds={workspaceAction ? new Set([workspaceAction.agent]) : chipAgentIds}
+        requireChatAgent={Boolean(workspaceAction)}
+        showCreateMultiple={workspaceAction ? false : cardProps.showCreateMultiple}
+        additionalAction={existingWorkspaceAction}
         createDisabled={createDisabled}
         agentSurfaceRows={
           cardProps.agentRows
             ? {
-                model: observation.model,
+                model: pickerModel,
                 selection: launchSelection,
-                surface: quickAgentSurface,
+                surface: workspaceAction ? 'chat' : quickAgentSurface,
                 contextKey: observation.contextKey,
                 onPick: handleQuickAgentChange
               }

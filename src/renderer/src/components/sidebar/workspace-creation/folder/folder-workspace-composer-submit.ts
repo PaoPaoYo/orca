@@ -64,7 +64,8 @@ export async function submitFolderWorkspaceCreate({
   launchSource = 'sidebar',
   runtimeEnvironmentId = null,
   createFolderWorkspace,
-  onOpenChange
+  onOpenChange,
+  onWorkspaceReady
 }: SubmitFolderWorkspaceCreateParams): Promise<boolean> {
   const legacyInputs = legacyLaunchInputs ?? launchInputs
   const agentArgs = legacyInputs ? legacyInputs.agentArgs : requestedAgentArgs
@@ -85,7 +86,6 @@ export async function submitFolderWorkspaceCreate({
   )
   const launchPlatform = launchHost.kind === 'known' ? launchHost.platform : null
   // SSH folders use the plain orca relay shim; keep the Linux-only local executable rename out of remote launches.
-  const launchIsRemote = Boolean(projectGroup.connectionId)
   const launchShell = resolveExecutionHostAgentStartupShell(launchHost, terminalWindowsShell)
   const preferences =
     quickAgent && settings
@@ -117,7 +117,7 @@ export async function submitFolderWorkspaceCreate({
           agentEnv,
           platform: launchPlatform,
           shell: launchShell,
-          isRemote: launchIsRemote
+          isRemote: Boolean(projectGroup.connectionId)
         })
       : quickAgent && launchPlatform
         ? buildAgentStartupPlan({
@@ -128,7 +128,7 @@ export async function submitFolderWorkspaceCreate({
               sessionOptions,
               platform: launchPlatform,
               shell: launchShell,
-              isRemote: launchIsRemote
+              isRemote: Boolean(projectGroup.connectionId)
             }),
             ...(agentEnv ? { agentEnv } : {}),
             prompt: note,
@@ -303,6 +303,9 @@ export async function submitFolderWorkspaceCreate({
   } catch (error) {
     // Creation succeeded; a transient activation failure must not keep its completed modal open.
     console.error('Failed to activate folder workspace after create:', error)
+  }
+  if (!launchFailed) {
+    await onWorkspaceReady?.(folderWorkspaceKey(workspace.id))
   }
   return true
 }

@@ -78,6 +78,8 @@ export type NewWorkspaceComposerCardProps = {
   allowSmartNameAddProject?: boolean
   smartNameRepoSwitchTarget?: 'project' | 'task-source'
   primaryActionLabel: string
+  requireChatAgent?: boolean
+  additionalAction?: { label: string; disabled: boolean; run: () => void }
   projectLabel?: string
   projectPlaceholder?: string
   emptyProjectMessage?: string
