@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { getInstalledReleaseVersion } from '../releases/updater-installed-release-version'
 import { loadElectronAutoUpdater, type ElectronAutoUpdater } from '../electron-updater-loader'
 import { statusesEqual } from '../releases/updater-fallback'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
@@ -9,12 +9,12 @@ import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
   protected isTeamUpdatesDisabled(): boolean {
-    return isTeamUpdatesDisabled(this.getTeamUpdatePolicy?.(), app.getVersion())
+    return isTeamUpdatesDisabled(this.getTeamUpdatePolicy?.(), getInstalledReleaseVersion())
   }
 
   protected getEffectiveAutomaticUpdateMode(): AutomaticUpdateMode {
     const team = this.getTeamUpdatePolicy?.()
-    const currentVersion = app.getVersion()
+    const currentVersion = getInstalledReleaseVersion()
     if (isTeamUpdatesDisabled(team, currentVersion)) {
       return 'off'
     }

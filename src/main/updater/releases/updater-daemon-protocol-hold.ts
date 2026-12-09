@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { getInstalledReleaseVersion } from './updater-installed-release-version'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import {
   daemonProtocolDowngradeError,
@@ -30,7 +30,7 @@ export function updateInfoDaemonProtocolError(info: {
   version: string
 }): UpdaterCodedMessage | null {
   return daemonProtocolDowngradeError({
-    runningVersion: app.getVersion(),
+    runningVersion: getInstalledReleaseVersion(),
     runningProtocol: PROTOCOL_VERSION,
     targetVersion: info.version,
     targetProtocol: readManifestDaemonProtocolVersion(info)

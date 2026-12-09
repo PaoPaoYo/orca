@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { getInstalledReleaseVersion } from '../releases/updater-installed-release-version'
 import type { BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
@@ -321,7 +322,8 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     this.startAutomaticUpdateMonitors({
       lastUpdateCheckAt: opts?.getLastUpdateCheckAt?.() ?? null,
       forceImmediate: Boolean(
-        previousPolicy?.forceUpdates || requiredMinimumVersion(previousPolicy, app.getVersion())
+        previousPolicy?.forceUpdates ||
+        requiredMinimumVersion(previousPolicy, getInstalledReleaseVersion())
       )
     })
   }

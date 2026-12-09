@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { getInstalledReleaseVersion } from '../releases/updater-installed-release-version'
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { getTrustedUIRendererWindow } from '../../ipc/ui'
@@ -97,7 +98,7 @@ function buildUpdaterSetupOptions(
       policy.applyEmergencyUpdateFloor(
         getActiveTeamCapabilities()?.teamPolicy,
         policy.getEmergencyUpdateFloor(),
-        app.getVersion()
+        getInstalledReleaseVersion()
       ),
     onTeamUpdatePolicyChanged: (listener) => {
       const syncEmergencyFloor = policy.watchEmergencyUpdateFloor(listener)

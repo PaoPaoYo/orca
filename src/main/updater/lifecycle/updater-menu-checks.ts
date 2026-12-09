@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { getInstalledReleaseVersion } from '../releases/updater-installed-release-version'
 import { isMacInstallRequested } from '../mac-install/updater-mac-install'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
@@ -29,7 +30,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       return
     }
     const team = this.getTeamUpdatePolicy?.()
-    if (isTeamUpdatesDisabled(team, app.getVersion())) {
+    if (isTeamUpdatesDisabled(team, getInstalledReleaseVersion())) {
       this.sendStatus({
         state: 'error',
         ...updaterCodedMessage('teamUpdatePolicy'),
@@ -156,7 +157,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     rawTag: string,
     variant: UpdateCheckVariant
   ): Promise<'ready' | 'not-available'> {
-    const currentVersion = app.getVersion()
+    const currentVersion = getInstalledReleaseVersion()
     const team = this.getTeamUpdatePolicy?.()
     this.ignoreUpdateDelayOnce = false
     const result = await resolveHostPinnedRemoteTarget({

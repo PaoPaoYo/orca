@@ -1,4 +1,5 @@
 import { app, powerMonitor } from 'electron'
+import { getInstalledReleaseVersion } from '../releases/updater-installed-release-version'
 import { fetchNudge, shouldApplyNudge } from './nudge-campaign'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
@@ -31,7 +32,7 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
       if (this.currentStatus.state === 'checking' || this.currentStatus.state === 'downloading') {
         return
       }
-      const appVersion = app.getVersion()
+      const appVersion = getInstalledReleaseVersion()
       const pendingUpdateNudgeId = this._getPendingUpdateNudgeId?.() ?? null
       const dismissedUpdateNudgeId = this._getDismissedUpdateNudgeId?.() ?? null
       if (
@@ -118,7 +119,7 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
   }
 
   protected applyTeamPolicyUpdateChange(next: TeamUpdatePolicy | undefined): void {
-    if (isTeamUpdatesDisabled(next, app.getVersion())) {
+    if (isTeamUpdatesDisabled(next, getInstalledReleaseVersion())) {
       this.clearAutomaticUpdateTimers()
       this.cancelInFlightBackgroundUpdateCheck({ includeUserInitiated: true })
       if (

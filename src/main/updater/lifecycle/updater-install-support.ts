@@ -1,7 +1,7 @@
 import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-work'
+import { getInstalledReleaseVersion } from '../releases/updater-installed-release-version'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
-import { app } from 'electron'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   isWindowsSignatureCheckUnavailableFailure,
@@ -56,7 +56,13 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   protected allowsCurrentTeamUpdate(version: string): boolean {
     const routine = this.activeUpdateSource === 'release' && !this.isPinnedBuildActive
     const policy = this.getTeamUpdatePolicy?.()
-    return teamAllowsUpdate(policy, this.teamUpdateApproval, app.getVersion(), version, routine)
+    return teamAllowsUpdate(
+      policy,
+      this.teamUpdateApproval,
+      getInstalledReleaseVersion(),
+      version,
+      routine
+    )
   }
 
   protected holdUpdateForTeamPolicy(version: string, scheduleRetry = true): boolean {
@@ -100,7 +106,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
       // Local and pinned builds may intentionally downgrade.
       (this.activeUpdateSource !== 'release' ||
         this.isPinnedBuildActive ||
-        compareVersions(this.availableVersion, app.getVersion()) > 0)
+        compareVersions(this.availableVersion, getInstalledReleaseVersion()) > 0)
     )
   }
 

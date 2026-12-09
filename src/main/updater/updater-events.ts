@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { getInstalledReleaseVersion } from './releases/updater-installed-release-version'
 import {
   isMacInstallerReady,
   registerMacUpdaterEvents,
@@ -118,7 +118,7 @@ export function registerAutoUpdaterHandlers({
     if (
       !isLocalBuildCheck() &&
       !isPinnedBuildCheck() &&
-      (compareVersions(info.version, app.getVersion()) <= 0 || daemonProtocolError)
+      (compareVersions(info.version, getInstalledReleaseVersion()) <= 0 || daemonProtocolError)
     ) {
       clearAvailableUpdateContext()
       if (missingManifestFallback || publishingWindowLastGoodCheck) {
@@ -148,7 +148,7 @@ export function registerAutoUpdaterHandlers({
         const changelog =
           isLocalBuildCheck() || isPinnedBuildCheck()
             ? null
-            : await fetchChangelog(info.version, app.getVersion()).catch(() => null)
+            : await fetchChangelog(info.version, getInstalledReleaseVersion()).catch(() => null)
 
         if (!isActiveUpdateCheckAttempt(attemptId)) {
           return
@@ -222,7 +222,7 @@ export function registerAutoUpdaterHandlers({
         }
       }
     }
-    const unsupportedSystemUpdate = getUnsupportedSystemUpdate(info, app.getVersion())
+    const unsupportedSystemUpdate = getUnsupportedSystemUpdate(info, getInstalledReleaseVersion())
     // Preserve manual-install recovery when a recheck finds no newer release.
     sendStatus(
       retainedStatus ?? {
@@ -261,7 +261,7 @@ export function registerAutoUpdaterHandlers({
     if (
       !isLocalBuildCheck() &&
       !isPinnedBuildCheck() &&
-      compareVersions(info.version, app.getVersion()) <= 0
+      compareVersions(info.version, getInstalledReleaseVersion()) <= 0
     ) {
       clearAvailableUpdateContext()
       linuxPackageRecovery.clearTrackedLinuxPackageArtifact()

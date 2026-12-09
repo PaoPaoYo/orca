@@ -1,11 +1,17 @@
 import { app } from 'electron'
+import { getInstalledReleaseVersion } from './updater-installed-release-version'
+import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
 import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
 import { toDelayedUpdate } from './updater-release-delay'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import { createPrereleaseFallbackContext, isMissingUpdateManifestFailure } from './updater-fallback'
+import {
+  compareVersions,
+  createPrereleaseFallbackContext,
+  isMissingUpdateManifestFailure
+} from './updater-fallback'
 import { releaseSelectionPolicy } from './updater-release-policy'
 import { ReleaseFeedPreflightError, type CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
@@ -25,50 +31,40 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     }
   }
 
+  private getActivePrereleaseFallback() {
+    const fallback = this.pendingPrereleaseFallback
+    return fallback?.retryLaunched && !fallback.fallbackResultHandled ? fallback : null
+  }
+
   protected getMissingManifestPrereleaseFallbackUserInitiated(): boolean | null {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
-      return null
-    }
-    return this.pendingPrereleaseFallback.userInitiated
+    return this.getActivePrereleaseFallback()?.userInitiated ?? null
   }
 
   protected markMissingManifestPrereleaseFallbackChecking(): void {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
-      return
+    const fallback = this.getActivePrereleaseFallback()
+    if (fallback) {
+      fallback.fallbackCheckingForUpdateSeen = true
     }
-    this.pendingPrereleaseFallback.fallbackCheckingForUpdateSeen = true
   }
 
   protected consumeMissingManifestPrereleaseFallbackResult(): { userInitiated: boolean } | null {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
+    const fallback = this.getActivePrereleaseFallback()
+    if (!fallback) {
       return null
     }
-    const result = { userInitiated: this.pendingPrereleaseFallback.userInitiated }
-    this.pendingPrereleaseFallback.fallbackResultHandled = true
+    fallback.fallbackResultHandled = true
     this.clearPrereleaseFallbackContextIfSettled()
-    return result
+    return { userInitiated: fallback.userInitiated }
   }
 
   protected suppressMissingManifestPrereleaseFallbackPromiseFailure(message: string): void {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
-      return
+    const fallback = this.getActivePrereleaseFallback()
+    if (fallback) {
+      fallback.suppressedFallbackPromiseFailureKey = this.getCheckFailureKey(
+        message,
+        fallback.userInitiated
+      )
     }
-    this.pendingPrereleaseFallback.suppressedFallbackPromiseFailureKey = this.getCheckFailureKey(
-      message,
-      this.pendingPrereleaseFallback.userInitiated
-    )
   }
 
   protected shouldSuppressMissingManifestPrereleaseFallbackEvent(
@@ -101,16 +97,13 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
   }
 
   protected markMissingManifestPrereleaseFallbackPromiseHandled(message: string): void {
-    if (
-      !this.pendingPrereleaseFallback?.retryLaunched ||
-      this.pendingPrereleaseFallback.fallbackResultHandled
-    ) {
-      return
+    const fallback = this.getActivePrereleaseFallback()
+    if (fallback) {
+      fallback.suppressedFallbackEventFailureKey = this.getCheckFailureKey(
+        message,
+        fallback.userInitiated
+      )
     }
-    this.pendingPrereleaseFallback.suppressedFallbackEventFailureKey = this.getCheckFailureKey(
-      message,
-      this.pendingPrereleaseFallback.userInitiated
-    )
   }
 
   protected async pinDefaultReleaseFeed(
@@ -118,7 +111,8 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
   ): Promise<'ready' | 'not-available'> {
     const attemptId = this.activeUpdateCheckAttemptId
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
-    const currentVersion = app.getVersion()
+    const packagedVersion = app.getVersion()
+    const currentVersion = getInstalledReleaseVersion(packagedVersion)
     const team = this.getTeamUpdatePolicy?.()
     const { isPerfCheck, includePrerelease, delayDays, minimumVersion } = releaseSelectionPolicy({
       team,
@@ -243,6 +237,12 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
         'default',
         'Unable to resolve a ready stable release on GitHub'
       )
+    }
+    if (
+      currentVersion !== packagedVersion &&
+      compareVersions(normalizeTagToVersion(stableTag), currentVersion) <= 0
+    ) {
+      return 'not-available'
     }
     const url = getReleaseDownloadUrl(stableTag)
     console.info(`[updater] stable fallback feed pinned: current=${currentVersion} → ${url}`)
