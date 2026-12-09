@@ -37,6 +37,37 @@ it('sorts attention within the real platform columns, preserving blocked and fut
     ['BLOCKED', ['blocked-task']],
     ['READY_FOR_ACCEPTANCE', []],
     ['REJECTED', []],
-    ['FUTURE_STATE', ['new']]
+    ['FUTURE_STATE', ['new']],
+    ['ACCEPTED', []],
+    ['CANCELED', []],
+    ['ARCHIVED', []]
   ])
+})
+
+it('uses dsh order for review, deadlines, priorities and recent activity', () => {
+  const due = (id: string, dueAt: string, updatedAt: string, needsReview = false) => {
+    const value = card(id, 'READY_FOR_ACCEPTANCE', 'none')
+    return {
+      ...value,
+      task: {
+        ...value.task,
+        dueAt,
+        updatedAt,
+        roles: needsReview ? ['acceptor' as const] : value.task.roles
+      }
+    }
+  }
+  const result = groupTaskHubCards([
+    due('old', '2026-12-20', '2026-12-07'),
+    due('early', '2026-12-19', '2026-12-06'),
+    due('recent', '2026-12-20', '2026-12-08'),
+    due('needs-review', '', '', true),
+    card('closed', 'ARCHIVED', 'none'),
+    card('canceled', 'CANCELED', 'none'),
+    card('accepted', 'ACCEPTED', 'none')
+  ])
+  expect(
+    result.find(({ status }) => status === 'READY_FOR_ACCEPTANCE')?.cards.map(({ task }) => task.id)
+  ).toEqual(['needs-review', 'early', 'recent', 'old'])
+  expect(result.slice(-3).map(({ status }) => status)).toEqual(['ACCEPTED', 'CANCELED', 'ARCHIVED'])
 })

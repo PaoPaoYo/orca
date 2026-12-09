@@ -17,7 +17,9 @@ const workbenchItem = lazyZodSchema(() =>
     roles: z.array(z.string()),
     priority: z.string().nullish(),
     plannedEndAt: z.string().nullish(),
-    dueAt: z.string().nullish()
+    dueAt: z.string().nullish(),
+    updatedAt: z.string().nullish(),
+    pendingChecklistRevision: z.object({ state: z.string() }).nullish()
   })
 )
 const workbench = lazyZodSchema(() => z.object({ taskItems: z.array(z.unknown()) }))
@@ -65,13 +67,18 @@ export function parseTaskHubWorkbench(value: unknown): TaskHubTask[] {
       roles: memberships,
       priority,
       plannedEndAt,
-      dueAt
+      dueAt,
+      updatedAt,
+      pendingChecklistRevision
     } = row.data
     const roles = new Set<TaskHubRole>(tasks.get(targetId)?.roles)
     if (memberships.includes('task_owner')) {
       roles.add('task_owner')
     }
-    if (memberships.includes('acceptor') && status === 'READY_FOR_ACCEPTANCE') {
+    if (
+      (memberships.includes('acceptor') || memberships.includes('task_acceptor')) &&
+      status === 'READY_FOR_ACCEPTANCE'
+    ) {
       roles.add('acceptor')
     }
     if (roles.size) {
@@ -83,7 +90,11 @@ export function parseTaskHubWorkbench(value: unknown): TaskHubTask[] {
         roles: [...roles],
         priority: priority ?? '',
         plannedEndAt: plannedEndAt ?? '',
-        ...(dueAt ? { dueAt } : {})
+        ...(dueAt ? { dueAt } : {}),
+        ...(updatedAt ? { updatedAt } : {}),
+        ...(pendingChecklistRevision
+          ? { pendingRevision: ['pending', 'proposed'].includes(pendingChecklistRevision.state) }
+          : {})
       })
     }
   }

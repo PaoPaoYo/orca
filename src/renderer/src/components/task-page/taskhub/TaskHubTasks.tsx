@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Layers, LoaderCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,6 +20,7 @@ import { useAllAgentPaneThreads } from '@/components/activity/threads/use-agent-
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import { readTaskHubBinding } from '@/lib/taskhub/taskhub-local-state'
 import { TaskHubBoard } from './TaskHubBoard'
+import { TASKHUB_OTHER_STATUSES } from './taskhub-board-order'
 import { taskHubError, taskHubStatus, useTaskHubRead } from './taskhub-resource'
 
 async function readTasks() {
@@ -231,6 +232,7 @@ export function TaskHubTasks(): React.JSX.Element {
   const { result, refresh } = useTaskHubRead(readTasks)
   const { allThreads } = useAllAgentPaneThreads({ inbox: true })
   const [promptSettingsOpen, setPromptSettingsOpen] = useState(false)
+  const [otherOpen, setOtherOpen] = useState(false)
   const [selection, setSelection] = useState<{
     id: string
     workflow: TaskHubWorkflowMode | null
@@ -245,6 +247,9 @@ export function TaskHubTasks(): React.JSX.Element {
         (task) => !search || `${task.code} ${task.title}`.toLowerCase().includes(search)
       )
     : []
+  const otherCount = tasks.filter(({ status }) =>
+    TASKHUB_OTHER_STATUSES.some((code) => code === status)
+  ).length
   if (selectedId && accountId) {
     return (
       <div className="scrollbar-sleek h-full min-h-0 overflow-y-auto p-4" data-taskhub-tasks="">
@@ -283,6 +288,15 @@ export function TaskHubTasks(): React.JSX.Element {
           >
             <RefreshCw className="size-4" />
           </Button>
+          {accountId ? (
+            <div className="ml-auto">
+              <Button size="sm" variant="outline" onClick={() => setOtherOpen(true)}>
+                <Layers className="size-4" />
+                {t('taskHub.otherTasks', 'Other tasks')}
+                <span className="tabular-nums text-muted-foreground">{otherCount}</span>
+              </Button>
+            </div>
+          ) : null}
         </div>
         {!result ? <TaskHubLoading /> : null}
         {result && !result.ok ? (
@@ -301,7 +315,15 @@ export function TaskHubTasks(): React.JSX.Element {
           bindings={bindings}
           tasks={tasks}
           threads={allThreads}
-          onOpen={(id) => setSelection({ id, workflow: null })}
+          showBlocked={
+            result?.ok === true && result.data.tasks.some(({ status }) => status === 'BLOCKED')
+          }
+          otherOpen={otherOpen}
+          onOtherOpenChange={setOtherOpen}
+          onOpen={(id) => {
+            setOtherOpen(false)
+            setSelection({ id, workflow: null })
+          }}
           onReview={(id) => setSelection({ id, workflow: 'review' })}
         />
       ) : null}

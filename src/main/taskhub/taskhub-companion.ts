@@ -23,6 +23,32 @@ const development = lazyZodSchema(() => z.object({ conversations: z.array(conver
 const indexes = lazyZodSchema(() =>
   z.object({ bindings: z.record(z.string(), z.object({ taskId: z.string(), title: z.string() })) })
 )
+const boardTask = lazyZodSchema(() =>
+  z.object({
+    id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/),
+    identifier: z.string(),
+    title: z.string(),
+    updatedAt: z.string().nullish(),
+    taskhub: z.object({
+      status: z.string(),
+      ownerId: z.string().nullish(),
+      ownerName: z.string().nullish(),
+      reviewerName: z.string().nullish(),
+      reviewerId: z.string().nullish(),
+      primaryScopeName: z.string().nullish(),
+      projectName: z.string().nullish(),
+      priority: z.string().nullish(),
+      riskLevel: z.string().nullish(),
+      dueAt: z.string().nullish(),
+      progressPercent: z.number().min(0).max(100).nullish(),
+      pendingChecklistRevision: z.object({ state: z.string() }).nullish(),
+      auto: z.object({ enabled: z.boolean().optional() }).nullish()
+    })
+  })
+)
+const board = lazyZodSchema(() => z.object({ tasks: z.array(z.unknown()) }))
+export type CompanionBoardTask = z.infer<typeof boardTask>
+
 export type CompanionConversation = z.infer<typeof conversation>
 
 export function taskHubCompanionRoot(value: unknown): URL {
@@ -93,6 +119,15 @@ export async function openTaskHubCompanion(accountId: string) {
   }
   const route = (taskId: string, suffix: string) => `tasks/${encodeURIComponent(taskId)}/${suffix}`
   return {
+    async boardTasks(
+      route: 'board/tasks' | 'board/tasks/archived' | 'board/review-inbox'
+    ): Promise<CompanionBoardTask[]> {
+      const { tasks } = board.parse(await request(root, route))
+      return tasks.flatMap((task) => {
+        const parsed = boardTask.safeParse(task)
+        return parsed.success ? [parsed.data] : []
+      })
+    },
     async bindings(): Promise<Map<string, CompanionConversation>> {
       const { bindings } = indexes.parse(await request(root, 'board/session-bindings'))
       return new Map(

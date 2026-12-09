@@ -28,6 +28,13 @@ export type TaskHubTask = {
   priority: string
   plannedEndAt: string
   dueAt?: string
+  updatedAt?: string
+  ownerName?: string
+  reviewerName?: string
+  scopeName?: string
+  progressPercent?: number
+  pendingRevision?: boolean
+  takeover?: boolean
 }
 
 export type TaskHubDetail = {

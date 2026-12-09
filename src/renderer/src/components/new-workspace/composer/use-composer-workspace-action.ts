@@ -68,9 +68,8 @@ export function useComposerWorkspaceAction({
       }
     } catch (error) {
       toast.error(formatWorkspaceCreateError(error).message)
-    } finally {
-      setLaunchingExisting(false)
     }
+    setLaunchingExisting(false)
   }
 
   const startAfterCreate = useCallback(

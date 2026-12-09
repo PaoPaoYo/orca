@@ -68,15 +68,21 @@ export function taskHubError(t: Translate, error: TaskHubFailure): string {
 export function taskHubStatus(t: Translate, status: string): string {
   switch (status) {
     case 'TODO':
-      return t('taskHub.state.TODO', 'To do')
+      return t('taskHub.state.TODO', 'To start')
     case 'IN_PROGRESS':
       return t('taskHub.state.IN_PROGRESS', 'In progress')
     case 'BLOCKED':
       return t('taskHub.state.BLOCKED', 'Blocked')
     case 'READY_FOR_ACCEPTANCE':
-      return t('taskHub.state.READY_FOR_ACCEPTANCE', 'Ready for acceptance')
+      return t('taskHub.state.READY_FOR_ACCEPTANCE', 'Awaiting acceptance')
     case 'REJECTED':
-      return t('taskHub.state.REJECTED', 'Returned')
+      return t('taskHub.state.REJECTED', 'Rejected')
+    case 'ACCEPTED':
+      return t('taskHub.state.ACCEPTED', 'Accepted')
+    case 'CANCELED':
+      return t('taskHub.state.CANCELED', 'Canceled')
+    case 'ARCHIVED':
+      return t('taskHub.state.ARCHIVED', 'Archived')
     default:
       return status
   }

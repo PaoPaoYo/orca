@@ -1,41 +1,42 @@
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import {
-  activityThreadStatusId,
-  threadAgentStateLabel
-} from '@/components/activity/threads/activity-thread-presentation'
+  Archive,
+  Circle,
+  CircleCheck,
+  CircleMinus,
+  CircleX,
+  Clock3,
+  RotateCcw,
+  ShieldCheck,
+  type LucideIcon
+} from 'lucide-react'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import type { TaskHubBinding } from '../../../../../shared/taskhub/taskhub-binding'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TaskHubTask } from '../../../../../shared/taskhub/taskhub-types'
 import { findTaskHubConversation } from './taskhub-conversations'
-import { groupTaskHubCards, type TaskHubBoardCard } from './taskhub-board-order'
+import {
+  groupTaskHubCards,
+  TASKHUB_OTHER_STATUSES,
+  taskHubShowsLiveStatus
+} from './taskhub-board-order'
 import { taskHubStatus } from './taskhub-resource'
+import { TaskHubCard, taskHubCardSession } from './TaskHubCard'
 
-function conversationAttention(thread: AgentPaneThread | undefined): TaskHubBoardCard['attention'] {
-  if (!thread) {
-    return 'none'
-  }
-  // Activity retains historical states. They should not count as a current request or running turn.
-  switch (thread.currentAgentState) {
-    case 'waiting':
-      return 'input'
-    case 'blocked': {
-      const activity = thread.currentAgentEntry
-      if (activity?.programStatus?.kind === 'question') {
-        return 'input'
-      }
-      return activity?.structuredHostOwned || activity?.programStatus?.kind === 'permission'
-        ? 'approval'
-        : 'blocked'
-    }
-    case 'working':
-    case 'monitoring':
-      return activityThreadStatusId(thread) === 'failed' ? 'none' : 'working'
-    case 'unverifiable':
-    case null:
-      return 'none'
-  }
+const indicators: Record<string, { icon: LucideIcon; color: string }> = {
+  TODO: { icon: Circle, color: 'text-muted-foreground' },
+  IN_PROGRESS: { icon: Clock3, color: 'text-callout-note' },
+  BLOCKED: { icon: CircleMinus, color: 'text-destructive' },
+  READY_FOR_ACCEPTANCE: { icon: ShieldCheck, color: 'text-callout-important' },
+  ACCEPTED: { icon: CircleCheck, color: 'text-status-success' },
+  REJECTED: { icon: RotateCcw, color: 'text-status-warning-text' },
+  CANCELED: { icon: CircleX, color: 'text-muted-foreground' },
+  ARCHIVED: { icon: Archive, color: 'text-muted-foreground' }
+}
+
+function statusIndicator(status: string) {
+  return Object.hasOwn(indicators, status) ? indicators[status] : indicators.TODO
 }
 
 export function TaskHubBoard({
@@ -43,102 +44,107 @@ export function TaskHubBoard({
   tasks,
   threads,
   onOpen,
-  onReview
+  onReview,
+  showBlocked,
+  otherOpen,
+  onOtherOpenChange
 }: {
   bindings: Record<string, TaskHubBinding | null>
   tasks: readonly TaskHubTask[]
   threads: readonly AgentPaneThread[]
   onOpen: (taskId: string) => void
   onReview: (taskId: string) => void
+  showBlocked: boolean
+  otherOpen: boolean
+  onOtherOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const sections = groupTaskHubCards(
     tasks.map((task) => {
       const binding = bindings[task.id] ?? null
       const thread = findTaskHubConversation(binding, threads)
+      const live = taskHubShowsLiveStatus(task.status)
+      const session = live && binding ? taskHubCardSession(thread) : null
       return {
         task,
         binding,
         thread,
-        attention: conversationAttention(thread),
-        unread: thread?.unread === true
+        session,
+        attention: session?.attention ?? 'none',
+        unread: live && thread?.unread === true,
+        activityAt: thread?.latestTimestamp
       }
     })
   )
+  const main = sections.filter(
+    ({ status }) =>
+      (status !== 'BLOCKED' || showBlocked) &&
+      !TASKHUB_OTHER_STATUSES.some((other) => other === status)
+  )
+  const other = sections.filter(({ status }) =>
+    TASKHUB_OTHER_STATUSES.some((code) => code === status)
+  )
+  const renderCards = (cards: (typeof sections)[number]['cards']) =>
+    cards.map((card) => (
+      <TaskHubCard key={card.task.id} {...card} onOpen={onOpen} onReview={onReview} />
+    ))
   return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto px-4 pb-4">
-      {sections.map(({ status, cards }) => (
-        <section
-          key={status}
-          data-taskhub-column={status}
-          aria-label={taskHubStatus(t, status)}
-          className="flex min-h-0 min-w-60 flex-1 flex-col rounded-md border border-border bg-muted/20"
-        >
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
-            <h2 className="truncate text-xs font-semibold">{taskHubStatus(t, status)}</h2>
-            <span className="text-xs tabular-nums text-muted-foreground">{cards.length}</span>
+    <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-4">
+      <Sheet open={otherOpen} onOpenChange={onOtherOpenChange}>
+        <SheetContent className="flex flex-col" aria-describedby={undefined}>
+          <SheetHeader>
+            <SheetTitle>{t('taskHub.otherTasks', 'Other tasks')}</SheetTitle>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
+            <Tabs defaultValue="ACCEPTED" className="min-h-0 flex-1">
+              <TabsList className="shrink-0 self-start">
+                {other.map(({ status, cards }) => (
+                  <TabsTrigger key={status} value={status}>
+                    {taskHubStatus(t, status)} <span className="tabular-nums">{cards.length}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {other.map(({ status, cards }) => (
+                <TabsContent key={status} value={status} className="min-h-0">
+                  <div className="scrollbar-sleek h-full overflow-auto">
+                    {cards.length ? (
+                      <ul className="space-y-2">{renderCards(cards)}</ul>
+                    ) : (
+                      <p className="py-2 text-sm text-muted-foreground">
+                        {t('taskHub.empty', 'No matching tasks.')}
+                      </p>
+                    )}
+                  </div>
+                </TabsContent>
+              ))}
+            </Tabs>
           </div>
-          <ul className="scrollbar-sleek min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
-            {cards.map(({ task, binding, thread, unread, attention }) => (
-              <li key={task.id} className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => onOpen(task.id)}
-                  className="block w-full space-y-1.5 rounded-md border border-border bg-background p-2.5 text-left hover:bg-accent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                >
-                  <span className="flex items-center justify-between gap-2 font-mono text-xs text-muted-foreground">
-                    {task.code}
-                    {task.priority ? <span>{task.priority}</span> : null}
-                  </span>
-                  <span className="block break-words text-sm font-medium">{task.title}</span>
-                  {task.dueAt ? (
-                    <span className="block text-xs text-muted-foreground">
-                      {t('taskHub.dueAt', 'Due {{date}}', { date: task.dueAt.slice(0, 10) })}
-                    </span>
-                  ) : null}
-                  {binding ? (
-                    <span
-                      className="block truncate text-xs text-muted-foreground"
-                      title={thread?.paneTitle ?? binding.title}
-                    >
-                      {thread?.paneTitle ?? binding.title}
-                    </span>
-                  ) : null}
-                  {binding ? (
-                    <span className="flex flex-wrap gap-1">
-                      {unread ? (
-                        <Badge variant="secondary">{t('taskHub.sessionUnread', 'Unread')}</Badge>
-                      ) : null}
-                      <Badge
-                        variant={
-                          attention === 'input' ||
-                          attention === 'approval' ||
-                          attention === 'blocked'
-                            ? 'warning'
-                            : 'compactMuted'
-                        }
-                      >
-                        {attention === 'approval'
-                          ? t('taskHub.sessionApproval', 'Waiting for approval')
-                          : attention === 'input'
-                            ? t('taskHub.sessionInput', 'Waiting for input')
-                            : thread
-                              ? threadAgentStateLabel(thread, t)
-                              : t('taskHub.sessionUnavailable', 'Conversation unavailable')}
-                      </Badge>
-                    </span>
-                  ) : null}
-                </button>
-                {status === 'READY_FOR_ACCEPTANCE' && task.roles.includes('acceptor') ? (
-                  <Button size="sm" variant="outline" onClick={() => onReview(task.id)}>
-                    {t('taskHub.reviewAction', 'Review with AI')}
-                  </Button>
+        </SheetContent>
+      </Sheet>
+      <div className="scrollbar-sleek flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto">
+        {main.map(({ status, cards }) => {
+          const { icon: Icon, color } = statusIndicator(status)
+          return (
+            <section
+              key={status}
+              data-taskhub-column={status}
+              aria-label={taskHubStatus(t, status)}
+              className="flex min-h-0 min-w-60 flex-1 flex-col rounded-md border border-border bg-muted/20"
+            >
+              <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
+                <Icon aria-hidden="true" className={`size-4 shrink-0 ${color}`} />
+                <h2 className="truncate text-xs font-semibold">{taskHubStatus(t, status)}</h2>
+                {cards.length ? (
+                  <span className="text-xs tabular-nums text-muted-foreground">{cards.length}</span>
                 ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+              </div>
+              <ul className="scrollbar-sleek min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+                {renderCards(cards)}
+              </ul>
+            </section>
+          )
+        })}
+      </div>
     </div>
   )
 }

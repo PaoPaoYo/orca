@@ -19,6 +19,7 @@ import {
 } from './taskhub-business-data'
 
 import { taskHubBindings } from './taskhub-binding-authority'
+import { enrichTaskHubBoard } from './taskhub-board-data'
 
 const profile = lazyZodSchema(() => z.object({ baseUrl: z.string() }))
 const envelope = lazyZodSchema(() => z.object({ status: z.literal('ok'), data: z.unknown() }))
@@ -115,7 +116,8 @@ export function registerTaskHubHandlers(ipc: IpcHandleRegistrar): void {
       return result
     }
     try {
-      const { accountId, tasks } = result.data
+      const { accountId } = result.data
+      const tasks = await enrichTaskHubBoard(result.data)
       const bindings = await taskHubBindings(
         accountId,
         tasks.map((task) => task.id)
