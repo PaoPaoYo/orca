@@ -91,8 +91,6 @@
     "openInTaskHub": "Open in TaskHub",
     "acceptance": "Acceptance criteria",
     "checklist": "Checklist",
-    "mine": "Assigned to me",
-    "review": "Awaiting my acceptance",
     "search": "Search TaskHub tasks",
     "refresh": "Refresh tasks",
     "empty": "No matching tasks.",

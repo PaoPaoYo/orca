@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { taskHubTaskUrl, type TaskHubRole } from '../../../../../shared/taskhub/taskhub-types'
+import { taskHubTaskUrl } from '../../../../../shared/taskhub/taskhub-types'
 import { TaskHubConversationPanel } from './TaskHubConversationPanel'
 import type { TaskHubBinding } from '../../../../../shared/taskhub/taskhub-binding'
 import type { TaskHubWorkflowMode } from '@/lib/taskhub/taskhub-workflow-launch'
@@ -217,7 +217,6 @@ export function TaskHubTasks(): React.JSX.Element {
   const { result, refresh } = useTaskHubRead(readTasks)
   const { allThreads } = useAllAgentPaneThreads({ inbox: true })
   const [promptSettingsOpen, setPromptSettingsOpen] = useState(false)
-  const [role, setRole] = useState<TaskHubRole>('task_owner')
   const [selection, setSelection] = useState<{
     id: string
     workflow: TaskHubWorkflowMode | null
@@ -229,9 +228,7 @@ export function TaskHubTasks(): React.JSX.Element {
   const bindings = result?.ok ? (result.data.bindings ?? {}) : {}
   const tasks = result?.ok
     ? result.data.tasks.filter(
-        (task) =>
-          task.roles.includes(role) &&
-          (!search || `${task.code} ${task.title}`.toLowerCase().includes(search))
+        (task) => !search || `${task.code} ${task.title}`.toLowerCase().includes(search)
       )
     : []
   if (selectedId && accountId) {
@@ -253,22 +250,6 @@ export function TaskHubTasks(): React.JSX.Element {
     <div className="flex h-full min-h-0 flex-col gap-3" data-taskhub-tasks="">
       <div className="space-y-3 px-4 pt-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant={role === 'task_owner' ? 'secondary' : 'ghost'}
-            size="sm"
-            aria-pressed={role === 'task_owner'}
-            onClick={() => setRole('task_owner')}
-          >
-            {t('taskHub.mine', 'Assigned to me')}
-          </Button>
-          <Button
-            variant={role === 'acceptor' ? 'secondary' : 'ghost'}
-            size="sm"
-            aria-pressed={role === 'acceptor'}
-            onClick={() => setRole('acceptor')}
-          >
-            {t('taskHub.review', 'Awaiting my acceptance')}
-          </Button>
           <Input
             className="h-8 min-w-36 max-w-xs flex-1"
             value={query}
@@ -307,9 +288,7 @@ export function TaskHubTasks(): React.JSX.Element {
           tasks={tasks}
           threads={allThreads}
           onOpen={(id) => setSelection({ id, workflow: null })}
-          onReview={
-            role === 'acceptor' ? (id) => setSelection({ id, workflow: 'review' }) : undefined
-          }
+          onReview={(id) => setSelection({ id, workflow: 'review' })}
         />
       ) : null}
       {promptSettingsOpen ? (

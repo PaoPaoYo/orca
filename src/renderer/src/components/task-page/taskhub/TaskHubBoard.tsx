@@ -49,7 +49,7 @@ export function TaskHubBoard({
   tasks: readonly TaskHubTask[]
   threads: readonly AgentPaneThread[]
   onOpen: (taskId: string) => void
-  onReview?: (taskId: string) => void
+  onReview: (taskId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const sections = groupTaskHubCards(
@@ -129,7 +129,7 @@ export function TaskHubBoard({
                     </span>
                   ) : null}
                 </button>
-                {onReview && task.roles.includes('acceptor') ? (
+                {status === 'READY_FOR_ACCEPTANCE' && task.roles.includes('acceptor') ? (
                   <Button size="sm" variant="outline" onClick={() => onReview(task.id)}>
                     {t('taskHub.reviewAction', 'Review with AI')}
                   </Button>
