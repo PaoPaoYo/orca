@@ -5,7 +5,13 @@ import { sameTaskHubConversation, type TaskHubBinding } from '../../shared/taskh
 import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 import { openTaskHubCompanion, type CompanionConversation } from './taskhub-companion'
 
-function pluginBinding(binding: CompanionConversation): TaskHubBinding {
+function pluginBinding(
+  binding: CompanionConversation,
+  local: TaskHubBinding | null | undefined
+): TaskHubBinding {
+  if (local?.codexThreadId === binding.threadId) {
+    return { ...local, title: binding.title }
+  }
   return {
     paneKey: `codex:${binding.threadId}`,
     workspaceId: 'codex',
@@ -28,7 +34,7 @@ export async function taskHubBindings(accountId: string, taskIds: readonly strin
     taskIds.flatMap((taskId) => {
       const external = shared.get(taskId)
       if (external) {
-        return [[taskId, pluginBinding(external)]]
+        return [[taskId, pluginBinding(external, local[taskId])]]
       }
       const previous = local[taskId]
       return previous === undefined ? [] : [[taskId, previous?.codexThreadId ? null : previous]]
@@ -43,7 +49,7 @@ export async function taskHubBindingForTask(accountId: string, taskId: string) {
     return local
   }
   const external = await companion.binding(taskId)
-  return external ? pluginBinding(external) : local?.codexThreadId ? null : local
+  return external ? pluginBinding(external, local) : local?.codexThreadId ? null : local
 }
 
 export async function taskHubCodexThread(

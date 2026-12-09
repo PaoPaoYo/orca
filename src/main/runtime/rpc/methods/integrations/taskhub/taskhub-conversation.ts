@@ -1,3 +1,4 @@
+import { agentSessionProviderHandleChainHead } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   chatPaneKey,
   chatPaneKeySessionId
@@ -29,8 +30,35 @@ export function requireTaskHubOwner({ callerScope, plugin }: RpcContext): void {
   }
 }
 
-function localConversation(params: ConversationInput, { runtime }: RpcContext): TaskHubBinding {
-  const paneKey = params.orcaSessionId ? chatPaneKey(params.orcaSessionId) : params.paneKey
+async function localConversation(
+  params: ConversationInput,
+  { runtime }: RpcContext
+): Promise<TaskHubBinding> {
+  if (params.orcaSessionId) {
+    const session = (await runtime.openAgentSessionRecordStore()).getConversation(
+      params.orcaSessionId
+    )
+    const handle = session
+      ? agentSessionProviderHandleChainHead(session.providerHandleChain)?.handle
+      : undefined
+    if (
+      !session ||
+      session.location.executionHostId !== 'local' ||
+      !handle ||
+      (params.codexThreadId &&
+        (session.provider !== 'codex' || handle.nativeId !== params.codexThreadId))
+    ) {
+      throw new Error('Orca could not verify the current native chat conversation.')
+    }
+    return {
+      paneKey: chatPaneKey(session.sessionId),
+      workspaceId: session.location.workspaceId,
+      hostId: 'local',
+      title: session.provider,
+      sessionId: session.sessionId
+    }
+  }
+  const paneKey = params.paneKey
   const rows = paneKey
     ? runtime.getAgentStatusRowsForPane(paneKey)
     : params.codexThreadId
@@ -46,7 +74,7 @@ function localConversation(params: ConversationInput, { runtime }: RpcContext): 
       row.executionHost !== 'shared' &&
       !row.providerSessionOnly &&
       (!params.codexThreadId || row.providerSession?.id === params.codexThreadId) &&
-      (params.orcaSessionId ? row.structuredHost === 'owned' : Boolean(row.providerSession?.id))
+      Boolean(row.providerSession?.id)
   )
   const keySet = new Set(candidates.map((row) => row.paneKey))
   const row = candidates.toSorted((a, b) => b.receivedAt - a.receivedAt)[0]
@@ -77,7 +105,7 @@ export async function changeTaskHubConversation(
   remove: boolean
 ) {
   requireTaskHubOwner(ctx)
-  const binding = localConversation(params, ctx)
+  const binding = await localConversation(params, ctx)
   const account = await readTaskHub(['workbench', 'me'], parseTaskHubWorkbenchAccount)
   if (!account.ok) {
     throw new Error(`Could not verify TaskHub account (${account.error}).`)

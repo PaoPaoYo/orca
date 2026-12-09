@@ -112,7 +112,6 @@ export async function launchTaskHubWorkflow(input: {
     ...(mode === 'plan'
       ? {
           selection: { interactionMode: 'plan' },
-          options: { interactionMode: 'plan' },
           optionsAgent: 'codex'
         }
       : {})

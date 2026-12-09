@@ -27,13 +27,14 @@ export function findTaskHubConversation(
   }
   return threads.find((thread) => {
     const candidate = taskHubConversation(thread)
-    if (binding.codexThreadId) {
-      const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-      return (
-        candidate.hostId === 'local' &&
-        thread.agentType === 'codex' &&
-        entry?.providerSession?.id === binding.codexThreadId
-      )
+    const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
+    if (
+      binding.codexThreadId &&
+      candidate.hostId === 'local' &&
+      thread.agentType === 'codex' &&
+      entry?.providerSession?.id === binding.codexThreadId
+    ) {
+      return true
     }
     return (
       candidate.hostId === binding.hostId &&
@@ -42,8 +43,7 @@ export function findTaskHubConversation(
       (binding.sessionId === null ||
         candidate.sessionId === binding.sessionId ||
         (chatPaneKeySessionId(thread.paneKey) !== null &&
-          (thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry)
-            ?.providerSession?.id === binding.sessionId))
+          entry?.providerSession?.id === binding.sessionId))
     )
   })
 }
