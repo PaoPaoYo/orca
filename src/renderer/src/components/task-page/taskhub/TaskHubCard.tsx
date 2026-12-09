@@ -103,11 +103,11 @@ export function TaskHubCard({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <li className="rounded-md border border-border bg-card text-card-foreground">
+        <li className="rounded-md border border-border bg-card text-card-foreground hover:bg-accent">
           <button
             type="button"
             onClick={() => onOpen(task.id)}
-            className="block w-full space-y-1.5 rounded-md px-3 pt-2.5 pb-2 text-left hover:bg-accent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="block w-full space-y-1.5 rounded-md px-3 pt-2.5 pb-2 text-left focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="mr-auto font-mono text-2xs text-muted-foreground">{task.code}</span>
