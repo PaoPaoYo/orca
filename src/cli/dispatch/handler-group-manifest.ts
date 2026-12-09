@@ -20,6 +20,11 @@ export type HandlerGroup = {
 
 export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   JIRA_HANDLER_GROUP,
+  {
+    name: 'taskhub',
+    keys: ['taskhub bind', 'taskhub unbind', 'taskhub propose-review', 'taskhub refresh'],
+    load: async () => (await import('../taskhub/taskhub.js')).TASKHUB_HANDLERS
+  },
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
   {

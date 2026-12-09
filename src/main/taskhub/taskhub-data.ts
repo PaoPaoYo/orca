@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type {
   TaskHubDetail,
-  TaskHubEvent,
   TaskHubRole,
   TaskHubTask,
   TaskHubWorkbench
@@ -17,7 +16,8 @@ const workbenchItem = lazyZodSchema(() =>
     targetType: z.literal('task'),
     roles: z.array(z.string()),
     priority: z.string().nullish(),
-    plannedEndAt: z.string().nullish()
+    plannedEndAt: z.string().nullish(),
+    dueAt: z.string().nullish()
   })
 )
 const workbench = lazyZodSchema(() => z.object({ taskItems: z.array(z.unknown()) }))
@@ -28,6 +28,18 @@ const detail = lazyZodSchema(() =>
     description: z.string().nullish(),
     acceptanceCriteria: z.string().nullish(),
     ownerName: z.string().nullish(),
+    ownerId: z.string().nullish(),
+    reviewerId: z.string().nullish(),
+    createdBy: z.string().nullish(),
+    primaryScopeType: z.string().nullish(),
+    primaryScopeId: z.string().nullish(),
+    projectId: z.string().nullish(),
+    availableActions: z.array(z.object({ action: z.string(), enabled: z.boolean() })).nullish(),
+    acknowledgedAt: z.string().nullish(),
+    acknowledgementStatus: z.string().nullish(),
+    dueAt: z.string().nullish(),
+    blockedReason: z.string().nullish(),
+    nextAction: z.string().nullish(),
     reviewerName: z.string().nullish(),
     primaryScopeName: z.string().nullish(),
     progressPercent: z.number().min(0).max(100).nullish(),
@@ -52,7 +64,8 @@ export function parseTaskHubWorkbench(value: unknown): TaskHubTask[] {
       status,
       roles: memberships,
       priority,
-      plannedEndAt
+      plannedEndAt,
+      dueAt
     } = row.data
     const roles = new Set<TaskHubRole>(tasks.get(targetId)?.roles)
     if (memberships.includes('task_owner')) {
@@ -69,7 +82,8 @@ export function parseTaskHubWorkbench(value: unknown): TaskHubTask[] {
         status,
         roles: [...roles],
         priority: priority ?? '',
-        plannedEndAt: plannedEndAt ?? ''
+        plannedEndAt: plannedEndAt ?? '',
+        ...(dueAt ? { dueAt } : {})
       })
     }
   }
@@ -81,6 +95,12 @@ export function parseTaskHubDetail(value: unknown, id: string): TaskHubDetail {
   if (task.id !== id) {
     throw new Error('TaskHub returned a different task')
   }
+  const scope =
+    task.primaryScopeType === 'asset' && task.primaryScopeId
+      ? { type: 'asset' as const, id: task.primaryScopeId }
+      : task.projectId
+        ? { type: 'project' as const, id: task.projectId }
+        : undefined
   return {
     id,
     code: task.taskCode,
@@ -90,6 +110,19 @@ export function parseTaskHubDetail(value: unknown, id: string): TaskHubDetail {
     acceptanceCriteria: task.acceptanceCriteria ?? '',
     ownerName: task.ownerName ?? '',
     reviewerName: task.reviewerName ?? '',
+    ownerId: task.ownerId ?? '',
+    reviewerId: task.reviewerId ?? '',
+    creatorId: task.createdBy ?? '',
+    ...(scope ? { scope } : {}),
+    canStart:
+      task.availableActions?.some(
+        (item) => item.action === 'acknowledge_and_start' && item.enabled
+      ) ?? false,
+    acknowledgedAt: task.acknowledgedAt ?? '',
+    acknowledgementStatus: task.acknowledgementStatus ?? '',
+    dueAt: task.dueAt ?? '',
+    blockedReason: task.blockedReason ?? '',
+    nextAction: task.nextAction ?? '',
     scopeName: task.primaryScopeName ?? '',
     progressPercent: task.progressPercent ?? null,
     plannedEndAt: task.plannedEndAt ?? '',
@@ -103,35 +136,4 @@ const workbenchAccount = lazyZodSchema(() =>
 
 export function parseTaskHubWorkbenchAccount(value: unknown): TaskHubWorkbench {
   return { accountId: workbenchAccount.parse(value).user.id, tasks: parseTaskHubWorkbench(value) }
-}
-
-const timeline = lazyZodSchema(() =>
-  z.object({
-    events: z.array(
-      z.object({
-        id: z.string(),
-        taskId: taskHubId,
-        eventType: z.string(),
-        occurredAt: z.string(),
-        actorName: z.string().nullish(),
-        reason: z.string().nullish(),
-        toStatus: z.string().nullish()
-      })
-    )
-  })
-)
-
-export function parseTaskHubTimeline(value: unknown, taskId: string): TaskHubEvent[] {
-  return timeline
-    .parse(value)
-    .events.filter((event) => event.taskId === taskId)
-    .map(({ id, eventType, occurredAt, actorName, reason, toStatus }) => ({
-      id,
-      type: eventType,
-      occurredAt,
-      actorName: actorName ?? '',
-      reason: reason ?? '',
-      toStatus: toStatus ?? ''
-    }))
-    .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
 }

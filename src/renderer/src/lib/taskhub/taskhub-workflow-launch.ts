@@ -1,0 +1,121 @@
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { useAppStore } from '@/store'
+import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
+import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import { buildContainedLinkedContextBlock } from '@/lib/work-items/linked-work-item-context'
+import { taskHubTaskUrl, type TaskHubDetail } from '../../../../shared/taskhub/taskhub-types'
+import type { TaskHubBinding } from '../../../../shared/taskhub/taskhub-binding'
+import { readTaskHubPrompts } from './taskhub-prompts'
+import { translate } from '@/i18n/i18n'
+
+export type TaskHubWorkflowMode = 'plan' | 'review'
+
+function workflowPrompt(task: TaskHubDetail, mode: TaskHubWorkflowMode): string {
+  const context = buildContainedLinkedContextBlock({
+    provider: 'taskhub',
+    version: 1,
+    renderedText: [
+      task.code,
+      task.title,
+      taskHubTaskUrl(task.id),
+      task.description,
+      task.acceptanceCriteria,
+      ...task.checklist.map((item) => `${item.status} ${item.title}`)
+    ]
+      .filter(Boolean)
+      .join('\n')
+  })
+  const taskId = JSON.stringify(task.id)
+  const lead =
+    mode === 'plan'
+      ? `Plan TaskHub task ${taskId}. OrcaTaskHub verified the task has started and linked this conversation. Check the latest task with the TaskHub CLI, read the workspace and verify dependencies before giving a concrete execution plan. Stop after proposing the plan.`
+      : `Review TaskHub task ${taskId}. Read the TaskHub skill and use taskhub task acceptance-context with the exact task ID. Verify my reviewer identity and the pending closure. Inspect available delivery, checklist, verification, and evidence. Prepare a JSON decision with result accepted or rejected and a precise comment. Rejections also need rejectType, affectedChecklistItems (each with checklistItemId, status, reason), and remediation from the verified evidence. Call orca taskhub propose-review ${taskId} --file <decision.json> so I can see and confirm the exact decision in TaskHub details. Do not submit a formal acceptance or rejection from this session. If evidence cannot support either outcome, explain the gap without proposing a decision.`
+  return [lead, readTaskHubPrompts()[mode], context].filter(Boolean).join('\n\n')
+}
+
+export async function launchTaskHubWorkflow(input: {
+  accountId: string
+  task: TaskHubDetail
+  workspaceId: string
+  binding: TaskHubBinding | null
+  mode: TaskHubWorkflowMode
+}): Promise<void> {
+  const { task, mode, workspaceId } = input
+  const plan = planAgentSessionLaunch(useAppStore.getState(), {
+    requestId: createNonSecureContextUuid(),
+    agent: 'codex',
+    requestedSurface: 'chat',
+    workspace: { kind: workspaceKindForWorktreeId(workspaceId), worktreeId: workspaceId },
+    chatLaunchOptions: mode === 'plan' ? { interactionMode: 'plan' } : undefined
+  })
+  const failure = () =>
+    new Error(
+      translate(
+        'taskHub.workflowError',
+        'Could not open the TaskHub workflow in an Orca Codex chat.'
+      )
+    )
+  if (plan?.route !== 'structured-native-chat' || plan.executionHostId !== 'local') {
+    throw failure()
+  }
+  const launch = beginStructuredAgentSessionProvisionalLaunch({
+    plan,
+    hooks: {},
+    onHostDeclined: () => ({ opened: false })
+  })
+  const result = await launch?.settlement
+  if (result?.kind !== 'structured') {
+    throw failure()
+  }
+  const latest =
+    mode === 'plan'
+      ? await window.api.taskHub?.preparePlanningSession({
+          accountId: input.accountId,
+          taskId: task.id,
+          workspaceId,
+          sessionId: result.sessionId,
+          expected: input.binding
+        })
+      : undefined
+  if (mode === 'plan' && !latest?.ok) {
+    throw new Error(
+      translate(
+        'taskHub.workflowPrepareError',
+        'The chat opened, but TaskHub preparation could not be verified. Reopen the task detail before retrying.'
+      )
+    )
+  }
+  if (mode === 'review') {
+    const review = await window.api.taskHub?.beginReview({
+      accountId: input.accountId,
+      taskId: task.id,
+      workspaceId,
+      sessionId: result.sessionId
+    })
+    if (!review?.ok) {
+      throw new Error(
+        translate(
+          'taskHub.workflowPrepareError',
+          'The chat opened, but TaskHub preparation could not be verified. Reopen the task detail before retrying.'
+        )
+      )
+    }
+  }
+  const delivery = sendStructuredAgentSessionMessage({
+    sessionId: result.sessionId,
+    target: { kind: 'local' },
+    text: workflowPrompt(latest?.ok ? latest.data : task, mode),
+    ...(mode === 'plan'
+      ? {
+          selection: { interactionMode: 'plan' },
+          options: { interactionMode: 'plan' },
+          optionsAgent: 'codex'
+        }
+      : {})
+  })
+  if (!delivery) {
+    throw failure()
+  }
+}

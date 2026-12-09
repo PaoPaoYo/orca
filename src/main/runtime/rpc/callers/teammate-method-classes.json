@@ -635,6 +635,10 @@
     "terminal.unsubscribe"
   ],
   "refused": [
+    "taskhub.bindConversation",
+    "taskhub.proposeReview",
+    "taskhub.refresh",
+    "taskhub.unbindConversation",
     "accounts.addClaudeFromConfigDir",
     "accounts.addCodexFromHome",
     "accounts.addDataFromHome",

@@ -1084,6 +1084,7 @@ import {
   SubscribeParams
 } from './structured-agent-session/structured-agent-session-subscribe-params'
 import { CancelUsageLimitContinueParams } from './structured-agent-session/usage-limit-continue-params'
+import { TaskHubConversationParams, TaskHubReviewProposalParams } from './taskhub/taskhub-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './terminal/agent-session-params'
 import { TerminalInferCodexQuestionSkip } from './terminal/terminal-codex-question-params'
 import { TerminalDaemonRestartSeveredParams } from './terminal/terminal-daemon-params'
@@ -2399,6 +2400,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'ssh.updateTarget': SshTargetUpdate,
   'stats.summary': null,
   'status.get': StatusGetParams,
+  'taskhub.bindConversation': TaskHubConversationParams,
+  'taskhub.proposeReview': TaskHubReviewProposalParams,
+  'taskhub.refresh': null,
+  'taskhub.unbindConversation': TaskHubConversationParams,
   'terminal.ackOutput': TerminalAckOutput,
   'terminal.adoptOrphans': TerminalAdoptOrphans,
   'terminal.agentId': TerminalAgentId,

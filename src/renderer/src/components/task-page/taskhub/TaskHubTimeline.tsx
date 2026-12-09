@@ -1,9 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
-import { taskHubError, taskHubStatus, useTaskHubRead } from './taskhub-resource'
+import type {
+  TaskHubBusinessActivity,
+  TaskHubResult
+} from '../../../../../shared/taskhub/taskhub-types'
+import { taskHubError, taskHubStatus } from './taskhub-resource'
 
 const INITIAL_EVENT_COUNT = 12
 
@@ -34,13 +38,17 @@ function eventLabel(t: Translate, eventType: string): string {
   }
 }
 
-export function TaskHubTimeline({ id }: { id: string }): React.JSX.Element {
+export function TaskHubTimeline({
+  result,
+  refresh
+}: {
+  result?: TaskHubResult<TaskHubBusinessActivity>
+  refresh: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
   const [expanded, setExpanded] = useState(false)
-  const read = useCallback(() => window.api?.taskHub?.timeline(id), [id])
-  const { result, refresh } = useTaskHubRead(read)
-  const events = result?.ok ? result.data : []
+  const events = result?.ok ? result.data.events : []
   return (
     <section className="space-y-2 border-t border-border pt-3 text-sm">
       <h3 className="font-medium">{t('taskHub.timeline', 'Task activity')}</h3>
@@ -67,7 +75,7 @@ export function TaskHubTimeline({ id }: { id: string }): React.JSX.Element {
           {(expanded ? events : events.slice(0, INITIAL_EVENT_COUNT)).map((event) => (
             <li key={event.id} className="space-y-1 py-2">
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-medium">{eventLabel(t, event.type)}</span>
+                <span className="font-medium">{event.label || eventLabel(t, event.type)}</span>
                 {event.toStatus ? (
                   <span className="text-muted-foreground">{taskHubStatus(t, event.toStatus)}</span>
                 ) : null}

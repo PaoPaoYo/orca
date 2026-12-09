@@ -12,21 +12,24 @@ import {
 import { createActivityThreadActions } from '@/components/activity/thread-list/activity-thread-actions'
 import { threadAgentStateLabel } from '@/components/activity/threads/activity-thread-presentation'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
-import { readTaskHubBinding, saveTaskHubBinding } from '@/lib/taskhub/taskhub-local-state'
+import type { TaskHubBinding } from '../../../../../shared/taskhub/taskhub-binding'
+import { taskHubError } from './taskhub-resource'
 import { useAppStore } from '@/store'
 import { findTaskHubConversation, taskHubConversation } from './taskhub-conversations'
 
 export function TaskHubConversationPanel({
   accountId,
   taskId,
+  binding,
   threads
 }: {
   accountId: string
   taskId: string
+  binding: TaskHubBinding | null
   threads: AgentPaneThread[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const [binding, setBinding] = useState(() => readTaskHubBinding(accountId, taskId))
+  const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState(false)
   const [selected, setSelected] = useState('')
   const thread = findTaskHubConversation(binding, threads)
@@ -36,16 +39,24 @@ export function TaskHubConversationPanel({
   }))
   const selectedThread = candidates.find(({ key }) => key === selected)?.candidate
   const changeBinding = (candidate: AgentPaneThread | null): void => {
+    setSaving(true)
     const next = candidate ? taskHubConversation(candidate) : null
-    if (saveTaskHubBinding(accountId, taskId, next)) {
-      setBinding(next)
-      setEditing(false)
-      setSelected('')
-    } else {
-      toast.error(
-        t('taskHub.bindingError', 'Could not save the conversation binding on this device.')
-      )
-    }
+    const request = window.api?.taskHub?.bind({ accountId, taskId }, next, binding)
+    void Promise.resolve(request)
+      .then((result) => {
+        if (result?.ok) {
+          setEditing(false)
+          setSelected('')
+        } else {
+          toast.error(taskHubError(t, result?.error ?? 'request-failed'))
+        }
+      })
+      .catch(() => {
+        toast.error(
+          t('taskHub.bindingError', 'Could not save the conversation binding on this device.')
+        )
+      })
+      .finally(() => setSaving(false))
   }
   const openConversation = (): void => {
     if (!thread) {
@@ -93,7 +104,7 @@ export function TaskHubConversationPanel({
           </Select>
           <Button
             size="sm"
-            disabled={!selectedThread}
+            disabled={saving || !selectedThread}
             onClick={() => selectedThread && changeBinding(selectedThread)}
           >
             {t('taskHub.saveBinding', 'Save binding')}
@@ -127,7 +138,7 @@ export function TaskHubConversationPanel({
               : t('taskHub.bindConversation', 'Bind conversation')}
           </Button>
           {binding ? (
-            <Button size="sm" variant="ghost" onClick={() => changeBinding(null)}>
+            <Button size="sm" variant="ghost" disabled={saving} onClick={() => changeBinding(null)}>
               {t('taskHub.unbindConversation', 'Unbind')}
             </Button>
           ) : null}

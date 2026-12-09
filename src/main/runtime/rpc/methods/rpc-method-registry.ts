@@ -21,6 +21,7 @@ import { BITBUCKET_METHODS } from './source-control/bitbucket/bitbucket'
 import { HOSTED_REVIEW_METHODS } from './source-control/reviews/hosted-review'
 import { LINEAR_METHODS } from './integrations/linear/linear'
 import { LINEAR_AGENT_ACCESS_METHODS } from './integrations/linear/linear-agent-access'
+import { TASKHUB_METHODS } from './integrations/taskhub/taskhub'
 import { JIRA_METHODS } from './integrations/jira/jira'
 import { COMPUTER_METHODS } from './computer/computer'
 import { AUTOMATION_METHODS } from './automations/automations'
@@ -144,6 +145,7 @@ const SERVICE_RPC_METHODS = [
   ...LINEAR_METHODS,
   ...LINEAR_AGENT_ACCESS_METHODS,
   ...JIRA_METHODS,
+  ...TASKHUB_METHODS,
   ...COMPUTER_METHODS,
   ...AUTOMATIC_WORK_METHODS,
   ...SKILL_METHODS,

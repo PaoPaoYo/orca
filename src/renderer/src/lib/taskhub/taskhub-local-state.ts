@@ -1,18 +1,11 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import {
+  taskHubBindingSchema,
+  type TaskHubBinding
+} from '../../../../shared/taskhub/taskhub-binding'
+export type { TaskHubBinding } from '../../../../shared/taskhub/taskhub-binding'
 import type { TaskPageData } from '@/store/slices/ui/ui-slice-contract-core'
 
 const sourcePreference = 'orca.taskhub.last-source.v1'
-const bindingSchema = lazyZodSchema(() =>
-  z.object({
-    paneKey: z.string().min(1),
-    workspaceId: z.string().min(1),
-    hostId: z.string().min(1),
-    title: z.string(),
-    sessionId: z.string().nullable()
-  })
-)
-export type TaskHubBinding = z.infer<typeof bindingSchema>
 type StorageAccess = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export function rememberTaskHubSource(selected: boolean): void {
@@ -49,7 +42,7 @@ export function readTaskHubBinding(
 ): TaskHubBinding | null {
   try {
     const stored = (storage ?? localStorage).getItem(bindingKey(accountId, taskId))
-    const result = bindingSchema.safeParse(stored ? JSON.parse(stored) : null)
+    const result = taskHubBindingSchema.safeParse(stored ? JSON.parse(stored) : null)
     return result.success ? result.data : null
   } catch {
     return null
@@ -66,7 +59,7 @@ export function saveTaskHubBinding(
     const target = storage ?? localStorage
     const key = bindingKey(accountId, taskId)
     if (binding) {
-      target.setItem(key, JSON.stringify(bindingSchema.parse(binding)))
+      target.setItem(key, JSON.stringify(taskHubBindingSchema.parse(binding)))
     } else {
       target.removeItem(key)
     }

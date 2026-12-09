@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
@@ -35,7 +36,7 @@ export const EXPORT_IPC_CHANNELS = ['export:html-to-pdf'] as const
 export const FEEDBACK_IPC_CHANNELS = ['feedback:submit'] as const
 export const LINK_PREVIEW_IPC_CHANNELS = ['linkPreview:get'] as const
 
-export function registerLazyRareIpcHandlers(store: Store): void {
+export function registerLazyRareIpcHandlers(store: Store, runtime: OrcaRuntimeService): void {
   registerLazyIpcHandleGroup(ORCA_UNINSTALL_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaUninstallHandlers } = await import('../orca-uninstall')
     registerOrcaUninstallHandlers(store, ipc)
@@ -61,10 +62,34 @@ export function registerLazyRareIpcHandlers(store: Store): void {
     registerPetHandlers(ipc)
   })
   registerLazyIpcHandleGroup(
-    ['taskhub:status', 'taskhub:list', 'taskhub:detail', 'taskhub:timeline'],
+    [
+      'taskhub:status',
+      'taskhub:list',
+      'taskhub:detail',
+      'taskhub:timeline',
+      'taskhub:verification',
+      'taskhub:checklistRevisions',
+      'taskhub:workspace',
+      'taskhub:saveWorkspace',
+      'taskhub:bind',
+      'taskhub:preparePlanningSession',
+      'taskhub:beginReview',
+      'taskhub:reviewProposal',
+      'taskhub:submitReview',
+      'taskhub:migrateBindings'
+    ],
     async (ipc) => {
       const { registerTaskHubHandlers } = await import('../../taskhub/taskhub-cli')
+      const { registerTaskHubDevelopmentHandlers } =
+        await import('../../taskhub/taskhub-development-ipc')
       registerTaskHubHandlers(ipc)
+      registerTaskHubDevelopmentHandlers(ipc)
+      const { registerTaskHubPlanningHandler } = await import('../../taskhub/taskhub-planning-ipc')
+      registerTaskHubPlanningHandler(ipc, runtime)
+      const { registerTaskHubReviewHandlers } = await import('../../taskhub/taskhub-review-ipc')
+      registerTaskHubReviewHandlers(ipc, runtime)
+      const { watchTaskHubRefresh } = await import('../../taskhub/taskhub-refresh-ipc')
+      watchTaskHubRefresh()
     }
   )
   registerLazyIpcHandleGroup(LINK_PREVIEW_IPC_CHANNELS, async (ipc) => {

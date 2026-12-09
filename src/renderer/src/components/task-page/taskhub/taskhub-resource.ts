@@ -30,8 +30,10 @@ export function useTaskHubRead<T>(read: () => Promise<TaskHubResult<T>> | undefi
       cancelled = true
     }
   }, [read, revision])
+  useEffect(() => window.api?.taskHub?.onChanged(() => setRevision((value) => value + 1)), [])
   return {
-    result: loaded?.read === read && loaded.revision === revision ? loaded.result : undefined,
+    result: loaded?.read === read ? loaded.result : undefined,
+    refreshing: loaded?.revision !== revision,
     refresh: () => setRevision((value) => value + 1)
   }
 }
@@ -49,6 +51,11 @@ export function taskHubError(t: Translate, error: TaskHubFailure): string {
       return t(
         'taskHub.wrongProfile',
         'Select your company TaskHub profile in the CLI and try again.'
+      )
+    case 'binding-changed':
+      return t(
+        'taskHub.bindingChanged',
+        'This task’s conversation binding changed. Refresh and try again.'
       )
     case 'request-failed':
       return t(

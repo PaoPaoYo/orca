@@ -6,23 +6,28 @@ import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { resolveLoginShellEnvironment } from '../startup/shell-environment/login-shell-environment'
 import {
   TASKHUB_API_URL,
+  type TaskHubBusinessRecord,
   type TaskHubFailure,
   type TaskHubResult
 } from '../../shared/taskhub/taskhub-types'
+import { parseTaskHubDetail, parseTaskHubWorkbenchAccount, taskHubId } from './taskhub-data'
+
 import {
-  parseTaskHubDetail,
+  parseTaskHubChecklistRevisions,
   parseTaskHubTimeline,
-  parseTaskHubWorkbenchAccount,
-  taskHubId
-} from './taskhub-data'
+  parseTaskHubVerification
+} from './taskhub-business-data'
+
+import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 
 const profile = lazyZodSchema(() => z.object({ baseUrl: z.string() }))
 const envelope = lazyZodSchema(() => z.object({ status: z.literal('ok'), data: z.unknown() }))
 const identity = lazyZodSchema(() => z.object({ name: z.string(), active: z.boolean() }))
 
-async function readTaskHub<T>(
+export async function readTaskHub<T>(
   args: string[],
-  parse: (value: unknown) => T
+  parse: (value: unknown) => T,
+  appendJson = true
 ): Promise<TaskHubResult<T>> {
   if (process.platform === 'win32') {
     return { ok: false, error: 'unsupported' }
@@ -48,7 +53,10 @@ async function readTaskHub<T>(
     if (currentProfile.baseUrl.replace(/\/$/, '') !== TASKHUB_API_URL) {
       return { ok: false, error: 'wrong-profile' }
     }
-    return { ok: true, data: parse(envelope.parse(await run([...args, '--json'])).data) }
+    return {
+      ok: true,
+      data: parse(envelope.parse(await run(appendJson ? [...args, '--json'] : args)).data)
+    }
   } catch (error) {
     // Command errors may contain company data or credential-bearing configuration.
     const failure: TaskHubFailure =
@@ -57,6 +65,38 @@ async function readTaskHub<T>(
         : 'request-failed'
     return { ok: false, error: failure }
   }
+}
+
+async function readChecklistRevisions(
+  taskId: string
+): Promise<TaskHubResult<TaskHubBusinessRecord[]>> {
+  const records: TaskHubBusinessRecord[] = []
+  let offset = 0
+  for (let page = 0; page < 50; page++) {
+    const result = await readTaskHub(
+      [
+        'api',
+        '--method',
+        'GET',
+        '--path',
+        `/v1/tasks/${encodeURIComponent(taskId)}/checklist-revisions?limit=20&offset=${offset}`
+      ],
+      (data) => parseTaskHubChecklistRevisions(data, taskId),
+      false
+    )
+    if (!result.ok) {
+      return result
+    }
+    records.push(...result.data.records)
+    if (!result.data.hasMore) {
+      return { ok: true, data: records }
+    }
+    if (result.data.pageSize === 0) {
+      break
+    }
+    offset += result.data.pageSize
+  }
+  return { ok: false, error: 'request-failed' }
 }
 
 export function registerTaskHubHandlers(ipc: IpcHandleRegistrar): void {
@@ -69,12 +109,39 @@ export function registerTaskHubHandlers(ipc: IpcHandleRegistrar): void {
       return { name: account.name }
     })
   )
-  ipc.handle('taskhub:list', () => readTaskHub(['workbench', 'me'], parseTaskHubWorkbenchAccount))
+  ipc.handle('taskhub:list', async () => {
+    const result = await readTaskHub(['workbench', 'me'], parseTaskHubWorkbenchAccount)
+    if (!result.ok) {
+      return result
+    }
+    try {
+      const { accountId, tasks } = result.data
+      const bindings = await getTaskHubDevelopmentStore().bindings(
+        accountId,
+        tasks.map((task) => task.id)
+      )
+      return { ok: true, data: { accountId, tasks, bindings } }
+    } catch {
+      return { ok: false, error: 'request-failed' }
+    }
+  })
   ipc.handle('taskhub:timeline', (_event, rawId: unknown) => {
     const id = taskHubId.safeParse(rawId)
     return id.success
       ? readTaskHub(['task', 'timeline', '--id', id.data], (data) =>
           parseTaskHubTimeline(data, id.data)
+        )
+      : { ok: false, error: 'request-failed' }
+  })
+  ipc.handle('taskhub:checklistRevisions', (_event, rawId: unknown) => {
+    const id = taskHubId.safeParse(rawId)
+    return id.success ? readChecklistRevisions(id.data) : { ok: false, error: 'request-failed' }
+  })
+  ipc.handle('taskhub:verification', (_event, rawId: unknown) => {
+    const id = taskHubId.safeParse(rawId)
+    return id.success
+      ? readTaskHub(['task', 'verification', 'show', '--id', id.data], (data) =>
+          parseTaskHubVerification(data, id.data)
         )
       : { ok: false, error: 'request-failed' }
   })

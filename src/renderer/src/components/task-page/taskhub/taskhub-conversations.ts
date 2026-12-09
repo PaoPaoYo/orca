@@ -1,3 +1,4 @@
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import type { TaskHubBinding } from '@/lib/taskhub/taskhub-local-state'
@@ -9,7 +10,11 @@ export function taskHubConversation(thread: AgentPaneThread): TaskHubBinding {
     workspaceId: thread.worktree.id,
     hostId: getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined),
     title: thread.paneTitle,
-    sessionId: entry?.providerSession?.id ?? entry?.orcaSessionId ?? null
+    sessionId:
+      chatPaneKeySessionId(thread.paneKey) ??
+      entry?.providerSession?.id ??
+      entry?.orcaSessionId ??
+      null
   }
 }
 
@@ -26,7 +31,11 @@ export function findTaskHubConversation(
       candidate.hostId === binding.hostId &&
       candidate.workspaceId === binding.workspaceId &&
       candidate.paneKey === binding.paneKey &&
-      (binding.sessionId === null || candidate.sessionId === binding.sessionId)
+      (binding.sessionId === null ||
+        candidate.sessionId === binding.sessionId ||
+        (chatPaneKeySessionId(thread.paneKey) !== null &&
+          (thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry)
+            ?.providerSession?.id === binding.sessionId))
     )
   })
 }

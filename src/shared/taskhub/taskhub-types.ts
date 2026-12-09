@@ -1,6 +1,13 @@
+import type { TaskHubReviewProposal } from './taskhub-review'
+import type { TaskHubBinding } from './taskhub-binding'
+
 export type TaskHubRole = 'task_owner' | 'acceptor'
 
-export type TaskHubWorkbench = { accountId: string; tasks: TaskHubTask[] }
+export type TaskHubWorkbench = {
+  accountId: string
+  tasks: TaskHubTask[]
+  bindings?: Record<string, TaskHubBinding | null>
+}
 
 export type TaskHubEvent = {
   id: string
@@ -9,6 +16,7 @@ export type TaskHubEvent = {
   actorName: string
   reason: string
   toStatus: string
+  label?: string
 }
 
 export type TaskHubTask = {
@@ -19,6 +27,7 @@ export type TaskHubTask = {
   roles: TaskHubRole[]
   priority: string
   plannedEndAt: string
+  dueAt?: string
 }
 
 export type TaskHubDetail = {
@@ -29,6 +38,16 @@ export type TaskHubDetail = {
   description: string
   acceptanceCriteria: string
   ownerName: string
+  ownerId: string
+  reviewerId: string
+  creatorId: string
+  scope?: TaskHubScope
+  canStart: boolean
+  acknowledgedAt: string
+  acknowledgementStatus: string
+  dueAt: string
+  blockedReason: string
+  nextAction: string
   reviewerName: string
   scopeName: string
   progressPercent: number | null
@@ -36,14 +55,78 @@ export type TaskHubDetail = {
   checklist: { id: string; title: string; status: string }[]
 }
 
-export type TaskHubFailure = 'cli-missing' | 'unsupported' | 'request-failed' | 'wrong-profile'
+export type TaskHubScope = { type: 'project' | 'asset'; id: string }
+export type TaskHubWorkspace = { directory: string | null; suggestedDirectory: string | null }
+export type TaskHubWorkspaceKey = { accountId: string; taskId: string }
+
+export type TaskHubBusinessRecord = {
+  id: string
+  status: string
+  occurredAt: string
+  text: string
+  evidence: string[]
+}
+
+export type TaskHubBusinessActivity = {
+  events: TaskHubEvent[]
+  pending: (TaskHubBusinessRecord & { kind: 'clarification' | 'transfer' })[]
+  submissions: TaskHubBusinessRecord[]
+  reviews: TaskHubBusinessRecord[]
+}
+
+export type TaskHubVerification = {
+  mode: string
+  status: string
+  requiredReason: string
+  missing: string[]
+  records: TaskHubBusinessRecord[]
+}
+
+export type TaskHubFailure =
+  | 'cli-missing'
+  | 'unsupported'
+  | 'request-failed'
+  | 'wrong-profile'
+  | 'binding-changed'
 export type TaskHubResult<T> = { ok: true; data: T } | { ok: false; error: TaskHubFailure }
 
 export type TaskHubApi = {
+  onChanged(callback: () => void): () => void
   status(): Promise<TaskHubResult<{ name: string }>>
   list(): Promise<TaskHubResult<TaskHubWorkbench>>
   detail(id: string): Promise<TaskHubResult<TaskHubDetail>>
-  timeline(id: string): Promise<TaskHubResult<TaskHubEvent[]>>
+  timeline(id: string): Promise<TaskHubResult<TaskHubBusinessActivity>>
+  beginReview(input: {
+    accountId: string
+    taskId: string
+    sessionId: string
+    workspaceId: string
+  }): Promise<TaskHubResult<null>>
+  reviewProposal(key: TaskHubWorkspaceKey): Promise<TaskHubResult<TaskHubReviewProposal | null>>
+  submitReview(key: TaskHubWorkspaceKey, proposalId: string): Promise<TaskHubResult<string>>
+  preparePlanningSession(input: {
+    accountId: string
+    taskId: string
+    sessionId: string
+    workspaceId: string
+    expected: TaskHubBinding | null
+  }): Promise<TaskHubResult<TaskHubDetail>>
+  bind(
+    key: TaskHubWorkspaceKey,
+    binding: TaskHubBinding | null,
+    expected: TaskHubBinding | null
+  ): Promise<TaskHubResult<TaskHubBinding | null>>
+  migrateBindings(
+    accountId: string,
+    bindings: { taskId: string; binding: TaskHubBinding }[]
+  ): Promise<TaskHubResult<Record<string, TaskHubBinding | null>>>
+  workspace(key: TaskHubWorkspaceKey): Promise<TaskHubResult<TaskHubWorkspace>>
+  saveWorkspace(
+    key: TaskHubWorkspaceKey,
+    directory: string | null
+  ): Promise<TaskHubResult<TaskHubWorkspace>>
+  checklistRevisions(id: string): Promise<TaskHubResult<TaskHubBusinessRecord[]>>
+  verification(id: string): Promise<TaskHubResult<TaskHubVerification>>
 }
 
 export const TASKHUB_API_URL = 'https://vpp.shunengpower.com/thb7801/api'
