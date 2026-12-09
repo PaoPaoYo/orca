@@ -60,7 +60,7 @@ export function TaskHubConversationPanel({
   }
   const thread = findTaskHubConversation(binding, threads)
   return (
-    <section className="space-y-3 rounded-md border border-border p-3 text-sm">
+    <section className="space-y-1.5 px-3 py-2.5 text-sm">
       <h3 className="font-medium">{t('taskHub.reviewConversation', 'Review conversation')}</h3>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 break-words text-xs text-muted-foreground">

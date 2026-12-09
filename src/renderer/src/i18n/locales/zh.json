@@ -1,5 +1,7 @@
 {
   "taskHub": {
+    "associations": "关联",
+    "associationsTitle": "任务关联",
     "selectExistingWorkspace": "选择已有工作区",
     "openTaskWorkspace": "打开任务工作区",
     "taskWorkspace": "任务工作区",

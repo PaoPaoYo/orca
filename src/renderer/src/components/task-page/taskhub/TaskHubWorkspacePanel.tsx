@@ -21,7 +21,7 @@ export function TaskHubWorkspacePanel({
   const workspace = result?.ok ? result.data : null
 
   return (
-    <section className="space-y-2 rounded-md border border-border p-3 text-sm">
+    <section className="space-y-1.5 px-3 py-2.5 text-sm">
       <h3 className="font-medium">{t('taskHub.workspace', 'Task directory')}</h3>
       {!result ? (
         <p className="text-muted-foreground" role="status">

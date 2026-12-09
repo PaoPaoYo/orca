@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { taskHubTaskUrl } from '../../../../../shared/taskhub/taskhub-types'
-import { TaskHubConversationPanel } from './TaskHubConversationPanel'
+import { TaskHubAssociations } from './TaskHubAssociations'
 import type { TaskHubConversationLinks } from '../../../../../shared/taskhub/taskhub-binding'
 import {
   openTaskHubWorkflowComposer,
@@ -13,9 +13,7 @@ import {
 } from '@/lib/taskhub/taskhub-workflow-launch'
 import { TaskHubReviewProposalPanel } from './TaskHubReviewProposalPanel'
 import { TaskHubPromptSettings } from './TaskHubPromptSettings'
-import { TaskHubWorkspaceBindingPanel } from './TaskHubWorkspaceBindingPanel'
 import { openTaskHubWorkspace } from '@/lib/taskhub/taskhub-workspace'
-import { TaskHubWorkspacePanel } from './TaskHubWorkspacePanel'
 import { TaskHubBusinessDetails } from './TaskHubBusinessDetails'
 import { TaskHubTimeline } from './TaskHubTimeline'
 import { useAllAgentPaneThreads } from '@/components/activity/threads/use-agent-pane-threads'
@@ -140,6 +138,15 @@ function TaskHubTaskDetail({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-xs text-muted-foreground">{task.code}</span>
             <div className="flex flex-wrap items-center gap-2">
+              <TaskHubAssociations
+                accountId={accountId}
+                taskId={id}
+                conversations={conversations}
+                canReview={task.reviewerId === accountId}
+                threads={threads}
+                directory={workspace.result}
+                refreshDirectory={workspace.refresh}
+              />
               <Button
                 variant="outline"
                 size="sm"
@@ -196,21 +203,6 @@ function TaskHubTaskDetail({
           {task.reviewerId === accountId && task.status === 'READY_FOR_ACCEPTANCE' ? (
             <TaskHubReviewProposalPanel accountId={accountId} taskId={id} />
           ) : null}
-          <TaskHubWorkspaceBindingPanel accountId={accountId} taskId={id} binding={binding} />
-          <TaskHubConversationPanel
-            accountId={accountId}
-            taskId={id}
-            threads={threads}
-            conversations={conversations}
-            canReview={task.reviewerId === accountId}
-          />
-          <TaskHubWorkspacePanel
-            result={workspace.result}
-            save={async (directory) =>
-              window.api?.taskHub?.saveWorkspace({ accountId, taskId: id }, directory)
-            }
-            refresh={workspace.refresh}
-          />
           <div className="space-y-4 text-sm">
             {task.description ? (
               <p className="whitespace-pre-wrap break-words">{task.description}</p>

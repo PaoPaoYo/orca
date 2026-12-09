@@ -1,5 +1,7 @@
 {
   "taskHub": {
+    "associations": "Associations",
+    "associationsTitle": "Task associations",
     "selectExistingWorkspace": "Choose an existing workspace",
     "openTaskWorkspace": "Open task workspace",
     "taskWorkspace": "Task workspace",

@@ -70,15 +70,14 @@ export function TaskHubWorkspaceBindingPanel({
       }
     } catch {
       toast.error(taskHubError(t, 'request-failed'))
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
   const label = binding
     ? t('taskHub.changeTaskWorkspace', 'Change task workspace')
     : t('taskHub.bindTaskWorkspace', 'Bind task workspace')
   return (
-    <section className="space-y-2 rounded-md border border-border p-3 text-sm">
+    <section className="space-y-1.5 px-3 py-2.5 text-sm">
       <h3 className="font-medium">{t('taskHub.taskWorkspace', 'Task workspace')}</h3>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 break-words text-xs text-muted-foreground">

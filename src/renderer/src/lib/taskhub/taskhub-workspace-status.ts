@@ -1,6 +1,10 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import type { TaskHubWorkspaceTask } from '../../../../shared/taskhub/taskhub-types'
+import type { TaskHubApi, TaskHubWorkspaceTask } from '../../../../shared/taskhub/taskhub-types'
+import {
+  installWindowVisibilityInterval,
+  isWindowVisible
+} from '@/lib/window-activity/window-visibility-interval'
 
 const EMPTY: readonly TaskHubWorkspaceTask[] = []
 const useTaskHubWorkspaceStatus = create<{
@@ -44,48 +48,48 @@ function publish(tasks: TaskHubWorkspaceTask[]) {
   useTaskHubWorkspaceStatus.setState({ byWorkspace: stable })
 }
 
+function observeWorkspaceStatus(api: TaskHubApi): () => void {
+  let disposed = false
+  let revision = 0
+  let reading = false
+  const refresh = async (): Promise<void> => {
+    revision += 1
+    if (reading) {
+      return
+    }
+    reading = true
+    try {
+      let requested: number
+      do {
+        requested = revision
+        const result = await api.workspaceTasks().catch(() => null)
+        if (!disposed && requested === revision) {
+          publish(result?.ok ? result.data : [])
+        }
+      } while (!disposed && requested !== revision)
+    } finally {
+      reading = false
+    }
+  }
+  const unsubscribe = api.onChanged(() => void refresh())
+  const stopPolling = installWindowVisibilityInterval({
+    run: () => void refresh(),
+    intervalMs: 60_000,
+    slowWhileUnfocused: true
+  })
+  if (!isWindowVisible()) {
+    void refresh()
+  }
+  return () => {
+    disposed = true
+    unsubscribe()
+    stopPolling()
+  }
+}
+
 export function useTaskHubWorkspaceStatusRefresh() {
   useEffect(() => {
     const api = window.api?.taskHub
-    if (!api) {
-      return
-    }
-    let disposed = false
-    let revision = 0
-    let reading = false
-    const refresh = async (): Promise<void> => {
-      revision += 1
-      if (reading) {
-        return
-      }
-      reading = true
-      try {
-        let requested: number
-        do {
-          requested = revision
-          const result = await api.workspaceTasks().catch(() => null)
-          if (!disposed && requested === revision) {
-            publish(result?.ok ? result.data : [])
-          }
-        } while (!disposed && requested !== revision)
-      } finally {
-        reading = false
-      }
-    }
-    const unsubscribe = api.onChanged(() => void refresh())
-    const whenVisible = (): void => {
-      if (!document.hidden) {
-        void refresh()
-      }
-    }
-    const timer = window.setInterval(whenVisible, 60_000)
-    document.addEventListener('visibilitychange', whenVisible)
-    void refresh()
-    return () => {
-      disposed = true
-      unsubscribe()
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', whenVisible)
-    }
+    return api ? observeWorkspaceStatus(api) : undefined
   }, [])
 }
