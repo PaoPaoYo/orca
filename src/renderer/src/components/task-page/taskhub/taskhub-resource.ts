@@ -59,6 +59,8 @@ export function taskHubError(t: Translate, error: TaskHubFailure): string {
       )
     case 'no-matching-conversation':
       return t('taskHub.noMatchingConversation', 'No matching Orca conversation was found.')
+    case 'no-matching-workspace':
+      return t('taskHub.noMatchingWorkspace', 'No matching Orca workspace.')
     case 'request-failed':
       return t(
         'taskHub.requestFailed',

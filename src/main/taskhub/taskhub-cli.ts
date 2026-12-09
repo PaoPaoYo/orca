@@ -8,7 +8,8 @@ import {
   TASKHUB_API_URL,
   type TaskHubBusinessRecord,
   type TaskHubFailure,
-  type TaskHubResult
+  type TaskHubResult,
+  type TaskHubWorkspaceTask
 } from '../../shared/taskhub/taskhub-types'
 import { parseTaskHubDetail, parseTaskHubWorkbenchAccount, taskHubId } from './taskhub-data'
 
@@ -20,6 +21,7 @@ import {
 
 import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 import { enrichTaskHubBoard } from './taskhub-board-data'
+import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 
 const profile = lazyZodSchema(() => z.object({ baseUrl: z.string() }))
 const envelope = lazyZodSchema(() => z.object({ status: z.literal('ok'), data: z.unknown() }))
@@ -100,7 +102,51 @@ async function readChecklistRevisions(
   return { ok: false, error: 'request-failed' }
 }
 
+async function readWorkspaceTasks(): Promise<TaskHubResult<TaskHubWorkspaceTask[]>> {
+  const store = getTaskHubDevelopmentStore()
+  if (!Object.keys(await store.linkedWorkspaces()).length) {
+    return { ok: true, data: [] }
+  }
+  const account = await readTaskHub(['workbench', 'me'], parseTaskHubWorkbenchAccount)
+  if (!account.ok) {
+    return account
+  }
+  const bindings = await store.linkedWorkspaces(account.data.accountId)
+  const ids = Object.keys(bindings)
+  const tasks = new Map(account.data.tasks.map((task) => [task.id, task]))
+  if (ids.some((id) => !tasks.has(id))) {
+    for (const task of await enrichTaskHubBoard(account.data)) {
+      tasks.set(task.id, task)
+    }
+  }
+  const linked = await mapWithConcurrency(ids, 3, async (taskId): Promise<TaskHubWorkspaceTask> => {
+    const task = tasks.get(taskId)
+    const detail = task
+      ? null
+      : await readTaskHub(['task', 'show', '--id', taskId], (value) =>
+          parseTaskHubDetail(value, taskId)
+        )
+    const current = task ?? (detail?.ok ? detail.data : null)
+    return {
+      binding: bindings[taskId],
+      taskId,
+      code: current?.code ?? '',
+      status: current?.status ?? ''
+    }
+  })
+  return { ok: true, data: linked }
+}
+
 export function registerTaskHubHandlers(ipc: IpcHandleRegistrar): void {
+  let workspaceTasks: ReturnType<typeof readWorkspaceTasks> | undefined
+  ipc.handle('taskhub:workspaceTasks', () => {
+    workspaceTasks ??= readWorkspaceTasks()
+      .catch(() => ({ ok: false as const, error: 'request-failed' as const }))
+      .finally(() => {
+        workspaceTasks = undefined
+      })
+    return workspaceTasks
+  })
   ipc.handle('taskhub:status', () =>
     readTaskHub(['whoami'], (data) => {
       const account = identity.parse(data)

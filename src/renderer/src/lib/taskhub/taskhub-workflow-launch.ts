@@ -10,7 +10,9 @@ import { sendStructuredAgentSessionMessage } from '@/components/native-chat/sess
 import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { buildContainedLinkedContextBlock } from '@/lib/work-items/linked-work-item-context'
 import { taskHubTaskUrl, type TaskHubDetail } from '../../../../shared/taskhub/taskhub-types'
-import type { TaskHubBinding } from '../../../../shared/taskhub/taskhub-binding'
+import type { TaskHubWorkspaceBinding } from '../../../../shared/taskhub/taskhub-binding'
+import { allTaskHubWorkspaces, findTaskHubWorkspace } from './taskhub-workspace'
+import { toast } from 'sonner'
 import { readTaskHubPrompts } from './taskhub-prompts'
 import { translate } from '@/i18n/i18n'
 
@@ -42,21 +44,26 @@ function workflowPrompt(task: TaskHubDetail, mode: TaskHubWorkflowMode): string 
 export function openTaskHubWorkflowComposer(input: {
   accountId: string
   task: TaskHubDetail
-  binding: TaskHubBinding | null
+  binding: TaskHubWorkspaceBinding | null
   directory: string | null
   mode: TaskHubWorkflowMode
 }): void {
   const state = useAppStore.getState()
-  const localWorkspaces = state.allWorktrees().filter(
+  const localWorkspaces = allTaskHubWorkspaces().filter(
     (workspace) =>
       getWorktreeExecutionHostId(
         workspace,
         state.repos.find((repo) => repo.id === workspace.repoId)
       ) === 'local'
   )
+  const bound = findTaskHubWorkspace(input.binding)
+  if (input.binding && (!bound || input.binding.hostId !== 'local')) {
+    toast.error(translate('taskHub.workspaceUnavailable', 'Task workspace is unavailable.'))
+    return
+  }
   const preferred =
+    bound ??
     localWorkspaces.find((workspace) => workspace.path === input.directory) ??
-    localWorkspaces.find((workspace) => workspace.id === input.binding?.workspaceId) ??
     localWorkspaces.find((workspace) => workspace.id === state.activeWorktreeId) ??
     (localWorkspaces.length === 1 ? localWorkspaces[0] : undefined)
   const plan = input.mode === 'plan'
@@ -71,13 +78,24 @@ export function openTaskHubWorkflowComposer(input: {
       description: plan
         ? translate(
             'taskHub.planDescription',
-            'Link the new conversation to this task, start it on TaskHub if needed, and send the planning prompt in Codex Plan mode.'
+            'Link the selected workspace to this task and send the planning prompt in Codex Plan mode. Start the task on TaskHub if needed.'
           )
         : translate(
             'taskHub.reviewDescription',
             'Open a Codex session to check delivery and recommend an outcome. Confirm that outcome before it is submitted.'
           ),
       agent: 'codex',
+      useExistingOnly: Boolean(bound),
+      ...(bound
+        ? {}
+        : {
+            existingWorkspaces: localWorkspaces.map(({ id, repoId, displayName, path }) => ({
+              id,
+              repoId,
+              label: displayName,
+              path
+            }))
+          }),
       ...(preferred
         ? {
             existingWorkspace: {
@@ -97,7 +115,7 @@ async function launchTaskHubWorkflow(input: {
   accountId: string
   task: TaskHubDetail
   workspaceId: string
-  binding: TaskHubBinding | null
+  binding: TaskHubWorkspaceBinding | null
   mode: TaskHubWorkflowMode
   options: Readonly<Record<string, string>>
 }): Promise<void> {

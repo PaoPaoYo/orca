@@ -14,7 +14,10 @@ export function TaskPageFrame({
       <RailPage>
         <TaskPageListBands model={model} />
         <RailPageBody>
-          <TaskHubTasks />
+          <TaskHubTasks
+            key={model.pageData.taskHubTaskId}
+            initialTaskId={model.pageData.taskHubTaskId}
+          />
         </RailPageBody>
       </RailPage>
     )

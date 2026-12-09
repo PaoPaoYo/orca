@@ -16,8 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import {
   sameTaskHubConversation,
-  type TaskHubBinding,
-  type TaskHubConversationKind
+  type TaskHubBinding
 } from '../../../../../shared/taskhub/taskhub-binding'
 import type { TaskHubFailure, TaskHubResult } from '../../../../../shared/taskhub/taskhub-types'
 import { taskHubConversation } from './taskhub-conversations'
@@ -30,7 +29,6 @@ function conversationKey({ hostId, paneKey, workspaceId, sessionId }: TaskHubBin
 }
 
 export function TaskHubConversationDialog({
-  kind,
   current,
   threads,
   projects,
@@ -38,7 +36,6 @@ export function TaskHubConversationDialog({
   onClose,
   onRestoreFocus
 }: {
-  kind: TaskHubConversationKind
   current: TaskHubBinding | null
   threads: AgentPaneThread[]
   projects: ReadonlyMap<string, string>
@@ -108,9 +105,7 @@ export function TaskHubConversationDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {kind === 'task'
-              ? t('taskHub.bindTaskConversationTitle', 'Bind task conversation')
-              : t('taskHub.bindReviewConversationTitle', 'Bind review conversation')}
+            {t('taskHub.bindReviewConversationTitle', 'Bind review conversation')}
           </DialogTitle>
           <DialogDescription>
             {t('taskHub.bindConversationDescription', 'Choose an existing conversation in Orca.')}

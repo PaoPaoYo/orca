@@ -5,11 +5,13 @@ import { z } from 'zod'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { taskHubBindingSchema } from '../../shared/taskhub/taskhub-binding'
+import {
+  sameTaskHubWorkspace,
+  taskHubWorkspaceBindingSchema
+} from '../../shared/taskhub/taskhub-binding'
 import type { TaskHubDetail, TaskHubResult } from '../../shared/taskhub/taskhub-types'
 import { readTaskHub } from './taskhub-cli'
 import { parseTaskHubDetail, taskHubId } from './taskhub-data'
-import { nativeTaskHubConversation } from './taskhub-conversation-catalog'
 import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 import { publishTaskHubRefresh } from './taskhub-refresh'
 
@@ -20,7 +22,7 @@ const requestSchema = lazyZodSchema(() =>
       taskId: taskHubId,
       sessionId: z.string().min(1).max(1024),
       workspaceId: z.string().min(1).max(4096),
-      expected: taskHubBindingSchema.nullable()
+      expected: taskHubWorkspaceBindingSchema.nullable()
     })
     .strict()
 )
@@ -125,17 +127,24 @@ export function registerTaskHubPlanningHandler(
         ) {
           return { ok: false, error: 'request-failed' }
         }
-        const saved = await getTaskHubDevelopmentStore().changeConversation(
+        const store = getTaskHubDevelopmentStore()
+        const links = await store.conversationLinks(accountId, [taskId])
+        if (!sameTaskHubWorkspace(links[taskId]?.workspace ?? null, expected)) {
+          return { ok: false, error: 'binding-changed' }
+        }
+        const result = task.data.status === 'TODO' ? await startTask(task.data) : task
+        if (!result.ok) {
+          return result
+        }
+        const saved = await store.changeTaskWorkspace(
           accountId,
           taskId,
-          'task',
-          nativeTaskHubConversation(session),
+          { workspaceId, hostId: session.location.executionHostId },
           expected
         )
         if (!saved) {
           return { ok: false, error: 'binding-changed' }
         }
-        const result = task.data.status === 'TODO' ? await startTask(task.data) : task
         await publishTaskHubRefresh().catch(() => {})
         return result
       } catch {

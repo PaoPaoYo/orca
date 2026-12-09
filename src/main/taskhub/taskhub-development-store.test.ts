@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -37,31 +37,34 @@ it('persists independent task directories and a scope suggestion across concurre
   }
 })
 
-it('keeps the original task binding while independently setting and removing a review binding', async () => {
+it('migrates a legacy task conversation to its workspace without losing the review or resurrecting an unbound workspace', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-taskhub-links-'))
   try {
     const file = join(root, 'taskhub.json')
-    const task = {
-      paneKey: 'codex-pane',
-      workspaceId: 'workspace',
-      hostId: 'local',
-      sessionId: 'codex-id',
-      title: 'Codex'
-    }
-    const review = { ...task, hostId: 'remote-host', paneKey: 'claude-pane', title: 'Claude' }
+    const key = JSON.stringify(['me', 'task-one'])
+    const workspace = { workspaceId: 'workspace', hostId: 'local' }
+    const task = { ...workspace, paneKey: 'codex-pane', sessionId: 'codex-id', title: 'Codex' }
+    const review = { ...task, paneKey: 'claude-pane', sessionId: 'claude-id', title: 'Claude' }
+    await writeFile(
+      file,
+      JSON.stringify({
+        directories: {},
+        suggestions: {},
+        bindings: { [key]: task },
+        reviewBindings: { [key]: review }
+      })
+    )
     const store = new TaskHubDevelopmentStore(file)
-    await store.migrateBindings('me', [{ taskId: 'task-one', binding: task }])
-    expect(await store.changeConversation('me', 'task-one', 'review', review, null)).toBe(true)
+    expect(await store.conversationLinks('me', ['task-one'])).toEqual({
+      'task-one': { workspace, review }
+    })
+    expect(await store.conversationLinks('different-account', ['task-one'])).toEqual({})
+    expect(await store.changeTaskWorkspace('me', 'task-one', null, workspace)).toBe(true)
     const reopened = new TaskHubDevelopmentStore(file)
+    await reopened.migrateBindings('me', [{ taskId: 'task-one', binding: task }])
     expect(await reopened.conversationLinks('me', ['task-one'])).toEqual({
-      'task-one': { task, review }
+      'task-one': { workspace: null, review }
     })
-    expect(await reopened.changeConversation('me', 'task-one', 'review', null, task)).toBe(false)
-    expect(await reopened.changeConversation('me', 'task-one', 'review', null, review)).toBe(true)
-    expect(await reopened.conversationLinks('me', ['task-one'])).toEqual({
-      'task-one': { task, review: null }
-    })
-    expect(await reopened.conversationLinks('different-account', ['task-one'])).toEqual({})
   } finally {
     await rm(root, { recursive: true, force: true })
   }

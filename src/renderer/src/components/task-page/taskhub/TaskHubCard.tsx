@@ -5,18 +5,14 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import { taskHubConversationActionLabel } from './taskhub-conversations'
-import { CalendarClock, CircleCheck, Flag, Folder, LoaderCircle, MessageSquare } from 'lucide-react'
+import { CalendarClock, CircleCheck, Flag, Folder, LoaderCircle, PanelsTopLeft } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { activityThreadStatusId } from '@/components/activity/threads/activity-thread-presentation'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  TaskHubConversationKind,
-  TaskHubConversationLinks
-} from '../../../../../shared/taskhub/taskhub-binding'
+import type { TaskHubConversationLinks } from '../../../../../shared/taskhub/taskhub-binding'
 import type { TaskHubTask } from '../../../../../shared/taskhub/taskhub-types'
 import type { TaskHubBoardCard } from './taskhub-board-order'
 
@@ -76,8 +72,8 @@ export function TaskHubCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const showsTaskAction =
-    task.roles.includes('task_owner') &&
-    (Boolean(links.task) || task.status === 'TODO' || task.status === 'IN_PROGRESS')
+    Boolean(links.workspace) ||
+    (task.roles.includes('task_owner') && (task.status === 'TODO' || task.status === 'IN_PROGRESS'))
   const needsReview = task.status === 'READY_FOR_ACCEPTANCE' && task.roles.includes('acceptor')
   const showsReviewAction = needsReview || Boolean(links.review)
   const takeover =
@@ -191,7 +187,7 @@ export function TaskHubCard({
           </button>
           {session ||
           typeof task.progressPercent === 'number' ||
-          links.task ||
+          links.workspace ||
           showsReviewAction ? (
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
@@ -222,19 +218,19 @@ export function TaskHubCard({
                   </span>
                 ) : null}
               </div>
-              {links.task || showsReviewAction ? (
+              {links.workspace || showsReviewAction ? (
                 <div className="flex shrink-0 items-center gap-0.5">
-                  {links.task ? (
+                  {links.workspace ? (
                     <ConversationAction
-                      kind="task"
-                      label={taskHubConversationActionLabel(t, 'task', links.task)}
+                      kind="workspace"
+                      label={t('taskHub.openTaskWorkspace', 'Open task workspace')}
                       onClick={() => onWorkflow(task.id, 'plan')}
                     />
                   ) : null}
                   {links.review ? (
                     <ConversationAction
                       kind="review"
-                      label={taskHubConversationActionLabel(t, 'review', links.review)}
+                      label={t('taskHub.openReviewConversation', 'Open review conversation')}
                       onClick={() => onWorkflow(task.id, 'review')}
                     />
                   ) : needsReview ? (
@@ -255,12 +251,16 @@ export function TaskHubCard({
       <ContextMenuContent>
         {showsTaskAction ? (
           <ContextMenuItem onSelect={() => onWorkflow(task.id, 'plan')}>
-            {taskHubConversationActionLabel(t, 'task', links.task)}
+            {links.workspace
+              ? t('taskHub.openTaskWorkspace', 'Open task workspace')
+              : t('taskHub.planAction', 'Plan with AI')}
           </ContextMenuItem>
         ) : null}
         {showsReviewAction ? (
           <ContextMenuItem onSelect={() => onWorkflow(task.id, 'review')}>
-            {taskHubConversationActionLabel(t, 'review', links.review)}
+            {links.review
+              ? t('taskHub.openReviewConversation', 'Open review conversation')
+              : t('taskHub.reviewAction', 'Review with AI')}
           </ContextMenuItem>
         ) : null}
         {showsTaskAction || showsReviewAction ? <ContextMenuSeparator /> : null}
@@ -296,11 +296,11 @@ function ConversationAction({
   label,
   onClick
 }: {
-  kind: TaskHubConversationKind
+  kind: 'workspace' | 'review'
   label: string
   onClick: () => void
 }): React.JSX.Element {
-  const Icon = kind === 'review' ? CircleCheck : MessageSquare
+  const Icon = kind === 'review' ? CircleCheck : PanelsTopLeft
   return (
     <Tooltip>
       <TooltipTrigger asChild>

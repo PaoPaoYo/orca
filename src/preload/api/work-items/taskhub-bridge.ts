@@ -9,12 +9,15 @@ export const taskHubApi: TaskHubApi = {
   },
   status: () => ipcRenderer.invoke('taskhub:status'),
   list: () => ipcRenderer.invoke('taskhub:list'),
+  workspaceTasks: () => ipcRenderer.invoke('taskhub:workspaceTasks'),
   beginReview: (input) => ipcRenderer.invoke('taskhub:beginReview', input),
   reviewProposal: (key) => ipcRenderer.invoke('taskhub:reviewProposal', key),
   submitReview: (key, id) => ipcRenderer.invoke('taskhub:submitReview', key, id),
   preparePlanningSession: (input) => ipcRenderer.invoke('taskhub:preparePlanningSession', input),
   changeConversation: (key, kind, desired, expected) =>
     ipcRenderer.invoke('taskhub:changeConversation', key, kind, desired, expected),
+  changeTaskWorkspace: (key, desired, expected) =>
+    ipcRenderer.invoke('taskhub:changeTaskWorkspace', key, desired, expected),
   listConversations: () => ipcRenderer.invoke('taskhub:listConversations'),
   migrateBindings: (accountId, bindings) =>
     ipcRenderer.invoke('taskhub:migrateBindings', accountId, bindings),

@@ -7,9 +7,13 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import {
   taskHubBindingSchema,
   sameTaskHubConversation,
+  sameTaskHubWorkspace,
+  taskHubWorkspaceBinding,
+  taskHubWorkspaceBindingSchema,
   type TaskHubBinding,
   type TaskHubConversationKind,
-  type TaskHubConversationLinks
+  type TaskHubConversationLinks,
+  type TaskHubWorkspaceBinding
 } from '../../shared/taskhub/taskhub-binding'
 import { readFile } from 'node:fs/promises'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
@@ -23,6 +27,7 @@ const stateSchema = lazyZodSchema(() =>
     directories: z.record(z.string(), z.string().nullable()),
     suggestions: z.record(z.string(), z.string()),
     bindings: z.record(z.string(), taskHubBindingSchema.nullable()).default({}),
+    workspaceBindings: z.record(z.string(), taskHubWorkspaceBindingSchema.nullable()).default({}),
     reviewBindings: z.record(z.string(), taskHubBindingSchema.nullable()).default({}),
     reviews: z
       .record(
@@ -32,10 +37,17 @@ const stateSchema = lazyZodSchema(() =>
       .default({})
   })
 )
+const bindingKeySchema = lazyZodSchema(() => z.tuple([z.string(), z.string()]))
 type State = z.infer<typeof stateSchema>
 
 function readConversationLinks(state: State, key: string): TaskHubConversationLinks {
-  return { task: state.bindings[key] ?? null, review: state.reviewBindings[key] ?? null }
+  const legacy = state.bindings[key]
+  const workspace = Object.hasOwn(state.workspaceBindings, key)
+    ? (state.workspaceBindings[key] ?? null)
+    : legacy
+      ? taskHubWorkspaceBinding(legacy)
+      : null
+  return { workspace, review: state.reviewBindings[key] ?? null }
 }
 
 function matchesConversation(
@@ -59,6 +71,7 @@ export class TaskHubDevelopmentStore {
           directories: {},
           suggestions: {},
           bindings: {},
+          workspaceBindings: {},
           reviewBindings: {},
           reviews: {}
         }
@@ -92,34 +105,77 @@ export class TaskHubDevelopmentStore {
     return Object.fromEntries(
       taskIds.flatMap((taskId) => {
         const key = JSON.stringify([accountId, taskId])
-        return Object.hasOwn(state.reviewBindings, key) || Object.hasOwn(state.bindings, key)
+        return Object.hasOwn(state.reviewBindings, key) ||
+          Object.hasOwn(state.workspaceBindings, key) ||
+          Object.hasOwn(state.bindings, key)
           ? [[taskId, readConversationLinks(state, key)]]
           : []
       })
     )
   }
 
-  changeConversation(
+  async linkedWorkspaces(accountId?: string): Promise<Record<string, TaskHubWorkspaceBinding>> {
+    await this.queue
+    const state = await this.read()
+    const keys = new Set([...Object.keys(state.bindings), ...Object.keys(state.workspaceBindings)])
+    return Object.fromEntries(
+      [...keys].flatMap((key) => {
+        if (!key.startsWith('[')) {
+          return []
+        }
+        const parsed = bindingKeySchema.safeParse(JSON.parse(key))
+        if (!parsed.success) {
+          return []
+        }
+        const [owner, taskId] = parsed.data
+        const { workspace } = readConversationLinks(state, key)
+        return workspace && (accountId === undefined || accountId === owner)
+          ? [[taskId, workspace]]
+          : []
+      })
+    )
+  }
+
+  changeTaskWorkspace(
     accountId: string,
     taskId: string,
-    kind: TaskHubConversationKind,
-    desired: TaskHubBinding | null,
-    expected: TaskHubBinding | null
+    desired: TaskHubWorkspaceBinding | null,
+    expected: TaskHubWorkspaceBinding | null
   ): Promise<boolean> {
     return this.update((state) => {
       const key = JSON.stringify([accountId, taskId])
-      const target = kind === 'task' ? state.bindings : state.reviewBindings
-      if (!matchesConversation(target[key] ?? null, expected)) {
+      if (!sameTaskHubWorkspace(readConversationLinks(state, key).workspace, expected)) {
+        return false
+      }
+      state.workspaceBindings[key] = desired
+      return true
+    })
+  }
+
+  changeConversation(
+    accountId: string,
+    taskId: string,
+    _kind: Extract<TaskHubConversationKind, 'review'>,
+    desired: TaskHubBinding | null,
+    expected: TaskHubBinding | null,
+    checkTaskWorkspace = false
+  ): Promise<boolean> {
+    return this.update((state) => {
+      const key = JSON.stringify([accountId, taskId])
+      const target = state.reviewBindings
+      const { workspace } = readConversationLinks(state, key)
+      if (
+        !matchesConversation(target[key] ?? null, expected) ||
+        (checkTaskWorkspace && workspace && !sameTaskHubWorkspace(workspace, desired))
+      ) {
         return false
       }
       target[key] = desired
-      if (kind === 'review') {
-        const sessionId = desired && chatPaneKeySessionId(desired.paneKey)
-        if (!sessionId) {
-          delete state.reviews[key]
-        } else if (state.reviews[key]?.sessionId !== sessionId) {
-          state.reviews[key] = { sessionId, proposal: null }
-        }
+      const sessionId = desired && chatPaneKeySessionId(desired.paneKey)
+      if (!sessionId) {
+        delete state.reviews[key]
+      } else if (state.reviews[key]?.sessionId !== sessionId) {
+        state.reviews[key] = { sessionId, proposal: null }
       }
       return true
     })
@@ -132,8 +188,8 @@ export class TaskHubDevelopmentStore {
     await this.update((state) => {
       for (const { taskId, binding } of bindings) {
         const key = JSON.stringify([accountId, taskId])
-        if (state.bindings[key] === undefined) {
-          state.bindings[key] = binding
+        if (!Object.hasOwn(state.workspaceBindings, key) && !Object.hasOwn(state.bindings, key)) {
+          state.workspaceBindings[key] = taskHubWorkspaceBinding(binding)
         }
       }
     })

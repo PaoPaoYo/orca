@@ -1,3 +1,4 @@
+import { useTaskHubWorkspaceStatusRefresh } from '@/lib/taskhub/taskhub-workspace-status'
 import React, { useEffect, useMemo } from 'react'
 import {
   DndContext,
@@ -93,6 +94,7 @@ function Sidebar({
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef
 }: SidebarProps): React.JSX.Element {
+  useTaskHubWorkspaceStatusRefresh()
   // Whether the list shows: collapsed on a rail page (rail on) while the saved choice stays.
   const sidebarOpen = useAppStore(selectWorkspaceListOpen)
   // Why the saved choice: a rail page only hides the rows (zero width, inert), so their drafts, open dialogs, sort

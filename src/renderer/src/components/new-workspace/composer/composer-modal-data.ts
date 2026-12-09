@@ -25,7 +25,9 @@ export type ComposerModalData = {
     title: string
     description: string
     agent: TuiAgent
+    useExistingOnly?: boolean
     existingWorkspace?: { id: string; repoId: string; label: string }
+    existingWorkspaces?: { id: string; repoId: string; label: string; path: string }[]
     run: (worktreeId: string, options: Readonly<Record<string, string>>) => Promise<void>
   }
   directSetup?: DirectWorkItemSetupRequest

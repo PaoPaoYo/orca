@@ -36,6 +36,7 @@ import {
   WorktreeCardFolderPath
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
+import { TaskHubWorkspaceMark } from '../identity/TaskHubWorkspaceMark'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
@@ -72,21 +73,27 @@ function CardTitle({
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   return (
-    <WorktreeTitleInlineRename
-      displayName={card.visibleCardTitle}
-      disabled={card.isDeleting || affiliateListMode}
-      showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
-      dimReadTitle={props.dimWhenRead === true && !card.isActiveSurface}
-      className="text-[13px] leading-5"
-      editingClassName="flex-1"
-      titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
-      onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
-      onRename={card.handleRenameTitle}
-      beginEditing={!affiliateListMode && card.shouldBeginRename}
-      onBeginEditingConsumed={
-        affiliateListMode ? undefined : () => card.setRenamingWorktreeId(null)
-      }
-    />
+    <>
+      <TaskHubWorkspaceMark
+        workspaceId={card.worktree.id}
+        hostId={getWorktreeExecutionHostId(card.worktree, card.repo)}
+      />
+      <WorktreeTitleInlineRename
+        displayName={card.visibleCardTitle}
+        disabled={card.isDeleting || affiliateListMode}
+        showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
+        dimReadTitle={props.dimWhenRead === true && !card.isActiveSurface}
+        className="text-[13px] leading-5"
+        editingClassName="flex-1"
+        titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
+        onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
+        onRename={card.handleRenameTitle}
+        beginEditing={!affiliateListMode && card.shouldBeginRename}
+        onBeginEditingConsumed={
+          affiliateListMode ? undefined : () => card.setRenamingWorktreeId(null)
+        }
+      />
+    </>
   )
 }
 

@@ -4,9 +4,15 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
+import { Bell, BellOff, ListTodo, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
+import { useAppStore } from '@/store'
+import { useTaskHubWorkspaceTasks } from '@/lib/taskhub/taskhub-workspace-status'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
@@ -76,6 +82,14 @@ export function WorktreeContextMenuPopup({
     worktree,
     workspaceStatuses
   } = model
+  const taskHubTasks = useTaskHubWorkspaceTasks(
+    worktree.id,
+    getWorktreeExecutionHostId(worktree, repo ?? undefined)
+  )
+  const viewTask = (taskId: string): void => {
+    setMenuOpenState(false)
+    useAppStore.getState().openTaskPage({ showTaskHub: true, taskHubTaskId: taskId })
+  }
   const t = useTranslate()
   useWorktreeContextMenuDeleteShortcut({
     enabled:
@@ -184,13 +198,36 @@ export function WorktreeContextMenuPopup({
               </DropdownMenuItem>
             </>
           )}
-          <WorktreeStatusMenuItems
-            contextWorkspaceStatus={contextWorkspaceStatus}
-            deletingContext={deletingContext}
-            isMultiContext={isMultiContext}
-            onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
-            workspaceStatuses={workspaceStatuses}
-          />
+          {!isMultiContext && taskHubTasks.length ? (
+            taskHubTasks.length === 1 ? (
+              <DropdownMenuItem onSelect={() => viewTask(taskHubTasks[0].taskId)}>
+                <ListTodo className="size-3.5" />
+                {t('taskHub.viewLinkedTask', 'View TaskHub task')}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <ListTodo className="size-3.5" />
+                  {t('taskHub.viewLinkedTasks', 'View TaskHub tasks')}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  {taskHubTasks.map((task) => (
+                    <DropdownMenuItem key={task.taskId} onSelect={() => viewTask(task.taskId)}>
+                      {task.code || task.taskId}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            )
+          ) : (
+            <WorktreeStatusMenuItems
+              contextWorkspaceStatus={contextWorkspaceStatus}
+              deletingContext={deletingContext}
+              isMultiContext={isMultiContext}
+              onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
+              workspaceStatuses={workspaceStatuses}
+            />
+          )}
           {!isMultiContext && (
             <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
           )}

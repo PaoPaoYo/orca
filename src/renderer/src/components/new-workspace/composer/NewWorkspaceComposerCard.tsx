@@ -284,7 +284,7 @@ export default function NewWorkspaceComposerCard(
 
   useContextualTour(
     'workspace-creation',
-    projectOptions.length > 0 && Boolean(selectedProjectId),
+    !props.existingWorkspaceName && projectOptions.length > 0 && Boolean(selectedProjectId),
     contextualTourSource ??
       (activeModal === 'new-workspace-composer'
         ? 'workspace_creation_modal'
@@ -309,38 +309,45 @@ export default function NewWorkspaceComposerCard(
       )}
     >
       <div className={cn('min-h-0 min-w-0 space-y-4 pt-3', contentClassName)}>
-        <NewWorkspaceComposerProjectSection
-          {...props}
-          disabled={sparseHasUnsavedChanges}
-          projectOptions={projectOptions}
-          projectHostSetupOptions={projectHostSetupOptions}
-          ephemeralVmRecipes={ephemeralVmRecipes}
-          projectDescriptionId={projectDescriptionId}
-          onAddProject={handleAddProject}
-          onAddProjectEntryRequest={handleAddProjectEntryRequest}
-          handleOpenRemoteHostDialog={handleRemoteHostModeChange}
-          focusNameInput={focusNameInput}
-          shouldShowRunTargetPicker={shouldShowRunTargetPicker}
-          handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
-          handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
-          handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
-          handleAddWslDistro={(distro) => {
-            setAddWslDistro(distro)
-            handleRemoteHostModeChange('wsl')
-          }}
-          handleConnectRunTargetHost={handleConnectRunTargetHost}
-          handleSetLocation={handleSetLocation}
-          sshStatusLabel={sshStatusLabel}
-          connectButtonLabel={connectButtonLabel}
-          selectedProjectName={selectedProjectName}
-        />
-        <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
-        <ComposerMemberBaseBranchesSection
-          key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
-          projectId={selectedProjectId ?? selectedRepoProjectId}
-          repoId={repoId}
-          executionHostId={selectedRepoExecutionHostId}
-        />
+        {props.existingWorkspaceName ? (
+          <p className="truncate text-sm text-muted-foreground">{props.existingWorkspaceName}</p>
+        ) : (
+          <>
+            <NewWorkspaceComposerProjectSection
+              {...props}
+              disabled={sparseHasUnsavedChanges}
+              projectOptions={projectOptions}
+              projectHostSetupOptions={projectHostSetupOptions}
+              ephemeralVmRecipes={ephemeralVmRecipes}
+              projectDescriptionId={projectDescriptionId}
+              onAddProject={handleAddProject}
+              onAddProjectEntryRequest={handleAddProjectEntryRequest}
+              handleOpenRemoteHostDialog={handleRemoteHostModeChange}
+              focusNameInput={focusNameInput}
+              shouldShowRunTargetPicker={shouldShowRunTargetPicker}
+              handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
+              handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
+              handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
+              handleAddWslDistro={(distro) => {
+                setAddWslDistro(distro)
+                handleRemoteHostModeChange('wsl')
+              }}
+              handleConnectRunTargetHost={handleConnectRunTargetHost}
+              handleSetLocation={handleSetLocation}
+              sshStatusLabel={sshStatusLabel}
+              connectButtonLabel={connectButtonLabel}
+              selectedProjectName={selectedProjectName}
+            />
+            {props.existingWorkspacePicker}
+            <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
+            <ComposerMemberBaseBranchesSection
+              key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
+              projectId={selectedProjectId ?? selectedRepoProjectId}
+              repoId={repoId}
+              executionHostId={selectedRepoExecutionHostId}
+            />
+          </>
+        )}
         <NewWorkspaceComposerAgentSection
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}
@@ -351,18 +358,20 @@ export default function NewWorkspaceComposerCard(
           defaultTuiAgent={defaultTuiAgent}
           handleSetDefaultAgent={handleSetDefaultAgent}
         />
-        <NewWorkspaceComposerAdvancedSection
-          {...props}
-          onSparseDraftStateChange={setSparseDraftState}
-          sparseDraftState={sparseDraftState}
-          branchNameInputId={branchNameInputId}
-          showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
-          parentWorktreeId={parentWorktreeId}
-          onParentWorktreeIdChange={onParentWorktreeIdChange}
-          selectedRepoExecutionHostId={selectedRepoExecutionHostId}
-          selectedRepoProjectId={selectedRepoProjectId}
-          activeFolderWorkspaceId={activeFolderWorkspaceId}
-        />
+        {!props.existingWorkspaceName ? (
+          <NewWorkspaceComposerAdvancedSection
+            {...props}
+            onSparseDraftStateChange={setSparseDraftState}
+            sparseDraftState={sparseDraftState}
+            branchNameInputId={branchNameInputId}
+            showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
+            parentWorktreeId={parentWorktreeId}
+            onParentWorktreeIdChange={onParentWorktreeIdChange}
+            selectedRepoExecutionHostId={selectedRepoExecutionHostId}
+            selectedRepoProjectId={selectedRepoProjectId}
+            activeFolderWorkspaceId={activeFolderWorkspaceId}
+          />
+        ) : null}
       </div>
       <div className="shrink-0 space-y-1 pt-2.5">
         <NewWorkspaceComposerFooter

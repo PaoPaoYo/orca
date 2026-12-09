@@ -2,6 +2,8 @@ import { agentSessionProviderHandleChainHead } from '../../../../../../shared/ag
 import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/chat-pane-address'
 import {
   sameTaskHubConversation,
+  sameTaskHubWorkspace,
+  taskHubWorkspaceBinding,
   type TaskHubBinding
 } from '../../../../../../shared/taskhub/taskhub-binding'
 import type { RpcContext } from '../../../core'
@@ -114,22 +116,33 @@ export async function changeTaskHubConversation(
       throw new Error('Could not verify the TaskHub task or its reviewer.')
     }
   }
-  const current = links?.[kind] ?? null
-  if (current && !sameTaskHubConversation(current, binding)) {
+  const current = kind === 'review' ? (links?.review ?? null) : (links?.workspace ?? null)
+  const matches =
+    kind === 'review'
+      ? links?.review && sameTaskHubConversation(links.review, binding)
+      : sameTaskHubWorkspace(links?.workspace ?? null, binding)
+  if (current && !matches) {
     if (remove) {
       return { taskId: params.taskId, kind, binding: null }
     }
     throw new Error('This TaskHub slot is already bound. Change the binding from the task detail.')
   }
-  if (
-    !(await store.changeConversation(
-      accountId,
-      params.taskId,
-      kind,
-      remove ? null : binding,
-      current
-    ))
-  ) {
+  const saved =
+    kind === 'review'
+      ? await store.changeConversation(
+          accountId,
+          params.taskId,
+          'review',
+          remove ? null : binding,
+          links?.review ?? null
+        )
+      : await store.changeTaskWorkspace(
+          accountId,
+          params.taskId,
+          remove ? null : taskHubWorkspaceBinding(binding),
+          links?.workspace ?? null
+        )
+  if (!saved) {
     throw new Error('The conversation binding changed. Re-open the task and retry.')
   }
   await publishTaskHubRefresh().catch(() => {})

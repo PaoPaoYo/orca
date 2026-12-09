@@ -1,21 +1,11 @@
-import {
-  Archive,
-  Circle,
-  CircleCheck,
-  CircleMinus,
-  CircleX,
-  Clock3,
-  RotateCcw,
-  ShieldCheck,
-  type LucideIcon
-} from 'lucide-react'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import type { TaskHubConversationLinks } from '../../../../../shared/taskhub/taskhub-binding'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TaskHubTask } from '../../../../../shared/taskhub/taskhub-types'
-import { findTaskHubConversation } from './taskhub-conversations'
+import { sameTaskHubWorkspace } from '../../../../../shared/taskhub/taskhub-binding'
+import { findTaskHubConversation, taskHubConversation } from './taskhub-conversations'
 import {
   groupTaskHubCards,
   TASKHUB_OTHER_STATUSES,
@@ -24,20 +14,7 @@ import {
 import { taskHubStatus } from './taskhub-resource'
 import { TaskHubCard, taskHubCardSession } from './TaskHubCard'
 
-const indicators: Record<string, { icon: LucideIcon; color: string }> = {
-  TODO: { icon: Circle, color: 'text-muted-foreground' },
-  IN_PROGRESS: { icon: Clock3, color: 'text-callout-note' },
-  BLOCKED: { icon: CircleMinus, color: 'text-destructive' },
-  READY_FOR_ACCEPTANCE: { icon: ShieldCheck, color: 'text-callout-important' },
-  ACCEPTED: { icon: CircleCheck, color: 'text-status-success' },
-  REJECTED: { icon: RotateCcw, color: 'text-status-warning-text' },
-  CANCELED: { icon: CircleX, color: 'text-muted-foreground' },
-  ARCHIVED: { icon: Archive, color: 'text-muted-foreground' }
-}
-
-function statusIndicator(status: string) {
-  return Object.hasOwn(indicators, status) ? indicators[status] : indicators.TODO
-}
+import { taskHubStatusIcon } from './taskhub-status-icon'
 
 export function TaskHubBoard({
   conversationLinks,
@@ -59,17 +36,34 @@ export function TaskHubBoard({
   onOtherOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const activityByWorkspace = new Map<string, AgentPaneThread[]>()
+  for (const thread of threads) {
+    const { hostId, workspaceId } = taskHubConversation(thread)
+    const key = JSON.stringify([hostId, workspaceId])
+    const group = activityByWorkspace.get(key)
+    if (group) {
+      group.push(thread)
+    } else {
+      activityByWorkspace.set(key, [thread])
+    }
+  }
   const sections = groupTaskHubCards(
     tasks.map((task) => {
-      const links = conversationLinks[task.id] ?? { task: null, review: null }
-      const linkedSessions = [links.task, links.review].filter((item) => item !== null)
+      const links = conversationLinks[task.id] ?? { workspace: null, review: null }
+      const workspace = links.workspace
+      const review = findTaskHubConversation(links.review, threads)
+      const linkedThreads = workspace
+        ? (activityByWorkspace.get(JSON.stringify([workspace.hostId, workspace.workspaceId])) ?? [])
+        : []
       const live = taskHubShowsLiveStatus(task.status)
-      const sessions = linkedSessions.map((binding) => {
-        const thread = findTaskHubConversation(binding, threads)
-        const session = live ? taskHubCardSession(thread) : null
-        const unread = live && thread?.unread === true
-        return { thread, session, unread }
-      })
+      const outsideReview = review && !sameTaskHubWorkspace(workspace, links.review)
+      const sessions = (outsideReview ? [...linkedThreads, review] : linkedThreads).map(
+        (thread) => {
+          const session = live ? taskHubCardSession(thread) : null
+          const unread = live && thread?.unread === true
+          return { thread, session, unread }
+        }
+      )
       const leading =
         sessions.find(({ unread }) => unread) ??
         sessions.find(
@@ -134,7 +128,7 @@ export function TaskHubBoard({
       </Sheet>
       <div className="scrollbar-sleek flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto">
         {main.map(({ status, cards }) => {
-          const { icon: Icon, color } = statusIndicator(status)
+          const { icon: Icon, color } = taskHubStatusIcon(status)
           return (
             <section
               key={status}

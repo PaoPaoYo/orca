@@ -2,9 +2,13 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { TaskHubResult, TaskHubWorkspace } from '../../shared/taskhub/taskhub-types'
+import type { TaskHubResult, TaskHubWorkspaceContext } from '../../shared/taskhub/taskhub-types'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
-import { taskHubBindingSchema } from '../../shared/taskhub/taskhub-binding'
+import {
+  taskHubBindingSchema,
+  taskHubWorkspaceBindingSchema
+} from '../../shared/taskhub/taskhub-binding'
+import { canonicalExecutionHostId } from '../../shared/execution-host/execution-host'
 import { publishTaskHubRefresh } from './taskhub-refresh'
 import { readTaskHub } from './taskhub-cli'
 import { parseTaskHubDetail, parseTaskHubWorkbenchAccount, taskHubId } from './taskhub-data'
@@ -27,7 +31,7 @@ export function registerTaskHubDevelopmentHandlers(
   async function withTask(
     raw: unknown,
     directory?: unknown
-  ): Promise<TaskHubResult<TaskHubWorkspace>> {
+  ): Promise<TaskHubResult<TaskHubWorkspaceContext>> {
     const key = keySchema.safeParse(raw)
     if (!key.success) {
       return { ok: false, error: 'request-failed' }
@@ -59,7 +63,17 @@ export function registerTaskHubDevelopmentHandlers(
         }
         await store.saveWorkspace(accountId, taskId, task.data.scope, directory)
       }
-      return { ok: true, data: await store.workspace(accountId, taskId, task.data.scope) }
+      const [directoryInfo, links] = await Promise.all([
+        store.workspace(accountId, taskId, task.data.scope),
+        store.conversationLinks(accountId, [taskId])
+      ])
+      return {
+        ok: true,
+        data: {
+          ...directoryInfo,
+          links: links[taskId] ?? { workspace: null, review: null }
+        }
+      }
     } catch {
       return { ok: false, error: 'request-failed' }
     }
@@ -77,12 +91,7 @@ export function registerTaskHubDevelopmentHandlers(
       const key = keySchema.safeParse(raw)
       const parsed = taskHubBindingSchema.nullable().safeParse(desired)
       const previous = taskHubBindingSchema.nullable().safeParse(expected)
-      if (
-        !key.success ||
-        !parsed.success ||
-        !previous.success ||
-        (kind !== 'task' && kind !== 'review')
-      ) {
+      if (!key.success || !parsed.success || !previous.success || kind !== 'review') {
         return { ok: false, error: 'request-failed' }
       }
       const trusted = await withTask(key.data)
@@ -96,6 +105,42 @@ export function registerTaskHubDevelopmentHandlers(
           return { ok: false, error: 'no-matching-conversation' }
         }
         if (!(await store.changeConversation(accountId, taskId, kind, binding, previous.data))) {
+          return { ok: false, error: 'binding-changed' }
+        }
+        await publishTaskHubRefresh().catch(() => {})
+        return { ok: true, data: null }
+      } catch {
+        return { ok: false, error: 'request-failed' }
+      }
+    }
+  )
+  ipc.handle(
+    'taskhub:changeTaskWorkspace',
+    async (_event, raw: unknown, desired: unknown, expected: unknown) => {
+      const key = keySchema.safeParse(raw)
+      const next = taskHubWorkspaceBindingSchema.nullable().safeParse(desired)
+      const previous = taskHubWorkspaceBindingSchema.nullable().safeParse(expected)
+      if (!key.success || !next.success || !previous.success) {
+        return { ok: false, error: 'request-failed' }
+      }
+      const trusted = await withTask(key.data)
+      if (!trusted.ok) {
+        return trusted
+      }
+      if (next.data) {
+        const hostId = canonicalExecutionHostId(next.data.hostId)
+        const workspace =
+          hostId &&
+          (await runtime
+            .showManagedWorktree(`id:${next.data.workspaceId}`, hostId, { matchFolders: true })
+            .catch(() => null))
+        if (!workspace || workspace.id !== next.data.workspaceId || hostId !== next.data.hostId) {
+          return { ok: false, error: 'no-matching-workspace' }
+        }
+      }
+      try {
+        const { accountId, taskId } = key.data
+        if (!(await store.changeTaskWorkspace(accountId, taskId, next.data, previous.data))) {
           return { ok: false, error: 'binding-changed' }
         }
         await publishTaskHubRefresh().catch(() => {})
@@ -121,6 +166,7 @@ export function registerTaskHubDevelopmentHandlers(
     const bindings = migration.data.filter((item) => tasks.has(item.taskId))
     try {
       await store.migrateBindings(workbench.data.accountId, bindings)
+      await publishTaskHubRefresh().catch(() => {})
       return { ok: true, data: await store.conversationLinks(workbench.data.accountId, [...tasks]) }
     } catch {
       return { ok: false, error: 'request-failed' }

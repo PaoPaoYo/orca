@@ -65,6 +65,7 @@ export function registerLazyRareIpcHandlers(store: Store, runtime: OrcaRuntimeSe
     [
       'taskhub:status',
       'taskhub:list',
+      'taskhub:workspaceTasks',
       'taskhub:detail',
       'taskhub:timeline',
       'taskhub:verification',
@@ -73,6 +74,7 @@ export function registerLazyRareIpcHandlers(store: Store, runtime: OrcaRuntimeSe
       'taskhub:saveWorkspace',
       'taskhub:listConversations',
       'taskhub:changeConversation',
+      'taskhub:changeTaskWorkspace',
       'taskhub:preparePlanningSession',
       'taskhub:beginReview',
       'taskhub:reviewProposal',

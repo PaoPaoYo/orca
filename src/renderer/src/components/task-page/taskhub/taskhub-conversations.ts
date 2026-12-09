@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -14,8 +13,7 @@ import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import {
   sameTaskHubConversation,
-  type TaskHubBinding,
-  type TaskHubConversationKind
+  type TaskHubBinding
 } from '../../../../../shared/taskhub/taskhub-binding'
 
 export function taskHubConversation(thread: AgentPaneThread): TaskHubBinding {
@@ -42,21 +40,6 @@ export function findTaskHubConversation(
     return undefined
   }
   return threads.find((thread) => sameTaskHubConversation(binding, taskHubConversation(thread)))
-}
-
-export function taskHubConversationActionLabel(
-  t: Translate,
-  kind: TaskHubConversationKind,
-  binding: TaskHubBinding | null
-): string {
-  if (kind === 'review') {
-    return binding
-      ? t('taskHub.openReviewConversation', 'Open review conversation')
-      : t('taskHub.reviewAction', 'Review with AI')
-  }
-  return binding
-    ? t('taskHub.openTaskConversation', 'Open task conversation')
-    : t('taskHub.planAction', 'Plan with AI')
 }
 
 export function openTaskHubConversation(binding: TaskHubBinding, threads: AgentPaneThread[]): void {

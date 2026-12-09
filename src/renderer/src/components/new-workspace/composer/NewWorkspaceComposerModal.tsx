@@ -24,6 +24,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
+import { ComposerExistingWorkspacePicker } from './ComposerExistingWorkspacePicker'
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
@@ -166,7 +167,16 @@ function QuickTabBody({
     observation,
     launchWorkspace
   } = useWorkspaceComposerAgent(cardProps, modalData, active)
-  const { actionDisabled, startAfterCreate, existingWorkspaceAction } = useComposerWorkspaceAction({
+  const {
+    actionDisabled,
+    startAfterCreate,
+    existingWorkspaceAction,
+    startInExistingWorkspace,
+    launchingExisting,
+    existingWorkspace,
+    existingWorkspaces,
+    setSelectedExistingId
+  } = useComposerWorkspaceAction({
     modalData,
     cardProps,
     onClose,
@@ -175,10 +185,15 @@ function QuickTabBody({
     pickerEntry: quickAgentPick.entry,
     launchSelection
   })
-  const createDisabled = formDisabled || !launchSelection.ready || actionDisabled
+  const existingOnly = workspaceAction?.useExistingOnly === true
+  const createDisabled = (!existingOnly && formDisabled) || !launchSelection.ready || actionDisabled
 
   const handleCreate = useCallback(async (): Promise<void> => {
     if (createDisabled) {
+      return
+    }
+    if (existingOnly) {
+      await startInExistingWorkspace()
       return
     }
     if (workspaceAction) {
@@ -231,6 +246,8 @@ function QuickTabBody({
     })
   }, [
     createDisabled,
+    existingOnly,
+    startInExistingWorkspace,
     workspaceAction,
     startAfterCreate,
     quickAgent,
@@ -250,11 +267,13 @@ function QuickTabBody({
   const isFolderWorkspaceTarget =
     cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
     'project-group'
-  const primaryActionLabel = isFolderWorkspaceTarget
-    ? getFolderWorkspacePrimaryActionLabel(t)
-    : cardProps.selectedRepoIsGit
-      ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
-      : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
+  const primaryActionLabel = existingOnly
+    ? t('taskHub.startReviewConversation', 'Start review conversation')
+    : isFolderWorkspaceTarget
+      ? getFolderWorkspacePrimaryActionLabel(t)
+      : cardProps.selectedRepoIsGit
+        ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
+        : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
 
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
   const nestedDialogOpen =
@@ -335,6 +354,18 @@ function QuickTabBody({
         requireChatAgent={Boolean(workspaceAction)}
         showCreateMultiple={workspaceAction ? false : cardProps.showCreateMultiple}
         additionalAction={existingWorkspaceAction}
+        existingWorkspaceName={existingOnly ? workspaceAction?.existingWorkspace?.label : undefined}
+        existingWorkspacePicker={
+          existingOnly ? undefined : (
+            <ComposerExistingWorkspacePicker
+              workspaces={existingWorkspaces}
+              selectedId={existingWorkspace?.id}
+              onSelect={setSelectedExistingId}
+              disabled={launchingExisting}
+            />
+          )
+        }
+        creating={cardProps.creating || launchingExisting}
         createDisabled={createDisabled}
         agentSurfaceRows={
           cardProps.agentRows

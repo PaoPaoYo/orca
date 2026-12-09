@@ -51,7 +51,8 @@ export function registerTaskHubReviewHandlers(
           taskId,
           'review',
           nativeTaskHubConversation(session),
-          null
+          null,
+          true
         ))
       ) {
         return { ok: false, error: 'binding-changed' }

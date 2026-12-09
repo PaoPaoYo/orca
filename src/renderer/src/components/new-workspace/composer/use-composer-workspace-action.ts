@@ -31,12 +31,23 @@ export function useComposerWorkspaceAction({
   const t = useTranslate()
   const workspaceAction = modalData.workspaceAction
   const [launchingExisting, setLaunchingExisting] = useState(false)
+  const [selectedExistingId, setSelectedExistingId] = useState<string>()
   const actionReady =
     !workspaceAction ||
     (launchSelection.choice?.route === 'structured-native-chat' &&
       launchSelection.choice.executionHostId === 'local')
-  const existingWorkspace = workspaceAction?.existingWorkspace
-  const reuseWorkspace = existingWorkspace && existingWorkspace.repoId === cardProps.repoId
+  const existingWorkspaces = workspaceAction?.existingWorkspaces?.filter(
+    (workspace) => workspace.repoId === cardProps.repoId
+  )
+  const preferred = workspaceAction?.existingWorkspace
+  const existingWorkspace =
+    existingWorkspaces?.find(({ id }) => id === selectedExistingId) ??
+    (preferred?.repoId === cardProps.repoId || workspaceAction?.useExistingOnly
+      ? preferred
+      : existingWorkspaces?.[0])
+  const reuseWorkspace =
+    existingWorkspace &&
+    (workspaceAction?.useExistingOnly || existingWorkspace.repoId === cardProps.repoId)
   const actionDisabled = !actionReady || launchingExisting
 
   const runWorkspaceAction = useCallback(
@@ -85,8 +96,13 @@ export function useComposerWorkspaceAction({
   return {
     actionDisabled,
     startAfterCreate,
+    startInExistingWorkspace,
+    launchingExisting,
+    existingWorkspaces,
+    existingWorkspace,
+    setSelectedExistingId,
     existingWorkspaceAction:
-      reuseWorkspace && existingWorkspace
+      reuseWorkspace && existingWorkspace && !workspaceAction?.useExistingOnly
         ? {
             label: t('taskHub.useExistingWorkspace', 'Use {{workspace}}', {
               workspace: existingWorkspace.label
