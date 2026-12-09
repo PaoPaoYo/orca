@@ -9,7 +9,7 @@ import { publishTaskHubRefresh } from './taskhub-refresh'
 import { readTaskHub } from './taskhub-cli'
 import { parseTaskHubDetail, parseTaskHubWorkbenchAccount, taskHubId } from './taskhub-data'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { saveTaskHubBinding, taskHubBindings } from './taskhub-binding-authority'
+import { listTaskHubConversations, verifyTaskHubConversation } from './taskhub-conversation-catalog'
 import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 
 const keySchema = lazyZodSchema(() => z.object({ accountId: taskHubId, taskId: taskHubId }))
@@ -64,34 +64,47 @@ export function registerTaskHubDevelopmentHandlers(
       return { ok: false, error: 'request-failed' }
     }
   }
-  ipc.handle('taskhub:bind', async (_event, raw: unknown, desired: unknown, previous: unknown) => {
-    const key = keySchema.safeParse(raw)
-    const binding = taskHubBindingSchema.nullable().safeParse(desired)
-    const expected = taskHubBindingSchema.nullable().safeParse(previous)
-    if (!key.success || !binding.success || !expected.success) {
-      return { ok: false, error: 'request-failed' }
-    }
-    const trusted = await withTask(key.data)
-    if (!trusted.ok) {
-      return trusted
-    }
+  ipc.handle('taskhub:listConversations', async () => {
     try {
-      const saved = await saveTaskHubBinding({
-        accountId: key.data.accountId,
-        taskId: key.data.taskId,
-        desired: binding.data,
-        expected: expected.data,
-        runtime
-      })
-      if (!saved) {
-        return { ok: false, error: 'binding-changed' }
-      }
-      await publishTaskHubRefresh().catch(() => {})
-      return { ok: true, data: binding.data }
+      return { ok: true, data: await listTaskHubConversations(runtime) }
     } catch {
       return { ok: false, error: 'request-failed' }
     }
   })
+  ipc.handle(
+    'taskhub:changeConversation',
+    async (_event, raw: unknown, kind: unknown, desired: unknown, expected: unknown) => {
+      const key = keySchema.safeParse(raw)
+      const parsed = taskHubBindingSchema.nullable().safeParse(desired)
+      const previous = taskHubBindingSchema.nullable().safeParse(expected)
+      if (
+        !key.success ||
+        !parsed.success ||
+        !previous.success ||
+        (kind !== 'task' && kind !== 'review')
+      ) {
+        return { ok: false, error: 'request-failed' }
+      }
+      const trusted = await withTask(key.data)
+      if (!trusted.ok) {
+        return trusted
+      }
+      const { accountId, taskId } = key.data
+      try {
+        const binding = parsed.data ? await verifyTaskHubConversation(parsed.data, runtime) : null
+        if (parsed.data && !binding) {
+          return { ok: false, error: 'no-matching-conversation' }
+        }
+        if (!(await store.changeConversation(accountId, taskId, kind, binding, previous.data))) {
+          return { ok: false, error: 'binding-changed' }
+        }
+        await publishTaskHubRefresh().catch(() => {})
+        return { ok: true, data: null }
+      } catch {
+        return { ok: false, error: 'request-failed' }
+      }
+    }
+  )
   ipc.handle('taskhub:migrateBindings', async (_event, accountId: unknown, raw: unknown) => {
     const migration = migrationSchema.safeParse(raw)
     if (!migration.success) {
@@ -108,7 +121,7 @@ export function registerTaskHubDevelopmentHandlers(
     const bindings = migration.data.filter((item) => tasks.has(item.taskId))
     try {
       await store.migrateBindings(workbench.data.accountId, bindings)
-      return { ok: true, data: await taskHubBindings(workbench.data.accountId, [...tasks]) }
+      return { ok: true, data: await store.conversationLinks(workbench.data.accountId, [...tasks]) }
     } catch {
       return { ok: false, error: 'request-failed' }
     }

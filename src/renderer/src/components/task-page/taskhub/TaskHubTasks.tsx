@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { taskHubTaskUrl } from '../../../../../shared/taskhub/taskhub-types'
 import { TaskHubConversationPanel } from './TaskHubConversationPanel'
-import type { TaskHubBinding } from '../../../../../shared/taskhub/taskhub-binding'
+import type { TaskHubConversationLinks } from '../../../../../shared/taskhub/taskhub-binding'
 import {
   openTaskHubWorkflowComposer,
   type TaskHubWorkflowMode
@@ -20,6 +20,7 @@ import { useAllAgentPaneThreads } from '@/components/activity/threads/use-agent-
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import { readTaskHubBinding } from '@/lib/taskhub/taskhub-local-state'
 import { TaskHubBoard } from './TaskHubBoard'
+import { openTaskHubConversation, taskHubConversationActionLabel } from './taskhub-conversations'
 import { TASKHUB_OTHER_STATUSES } from './taskhub-board-order'
 import { taskHubError, taskHubStatus, useTaskHubRead } from './taskhub-resource'
 
@@ -29,9 +30,9 @@ async function readTasks() {
   if (!api || !result?.ok) {
     return result ?? { ok: false as const, error: 'unsupported' as const }
   }
-  const { accountId, tasks, bindings = {} } = result.data
+  const { accountId, tasks, conversationLinks } = result.data
   const oldBindings = tasks.flatMap(({ id }) => {
-    if (Object.hasOwn(bindings, id)) {
+    if (Object.hasOwn(conversationLinks, id)) {
       return []
     }
     const binding = readTaskHubBinding(accountId, id)
@@ -42,7 +43,10 @@ async function readTasks() {
   }
   const migrated = await api.migrateBindings(accountId, oldBindings.slice(0, 500))
   return migrated.ok
-    ? { ok: true as const, data: { ...result.data, bindings: migrated.data } }
+    ? {
+        ok: true as const,
+        data: { ...result.data, conversationLinks: { ...conversationLinks, ...migrated.data } }
+      }
     : migrated
 }
 
@@ -60,19 +64,20 @@ function TaskHubTaskDetail({
   id,
   accountId,
   threads,
-  binding,
+  conversations,
   initialWorkflow,
   onBack
 }: {
   id: string
   accountId: string
   threads: AgentPaneThread[]
-  binding: TaskHubBinding | null
+  conversations: TaskHubConversationLinks
   initialWorkflow: TaskHubWorkflowMode | null
   onBack: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const pendingWorkflow = useRef(initialWorkflow)
+  const binding = conversations.task
   const read = useCallback(() => window.api?.taskHub?.detail(id), [id])
   const { result, refresh } = useTaskHubRead(read)
   const task = result?.ok ? result.data : null
@@ -86,20 +91,26 @@ function TaskHubTaskDetail({
   const directory = workspace.result?.ok ? workspace.result.data.directory : null
   const openWorkflow = useCallback(
     (mode: TaskHubWorkflowMode) => {
-      if (task) {
+      const existing = mode === 'review' ? conversations.review : binding
+      if (existing) {
+        openTaskHubConversation(existing, threads)
+      } else if (task) {
         openTaskHubWorkflowComposer({ accountId, task, binding, directory, mode })
       }
     },
-    [accountId, task, binding, directory]
+    [accountId, task, binding, conversations.review, directory, threads]
   )
   useEffect(() => {
     const mode = pendingWorkflow.current
     if (mode && task && workspace.result) {
       pendingWorkflow.current = null
       if (
-        mode === 'review' &&
-        task.reviewerId === accountId &&
-        task.status === 'READY_FOR_ACCEPTANCE'
+        (mode === 'review' &&
+          task.reviewerId === accountId &&
+          task.status === 'READY_FOR_ACCEPTANCE') ||
+        (mode === 'plan' &&
+          task.ownerId === accountId &&
+          (task.status === 'IN_PROGRESS' || (task.status === 'TODO' && task.canStart)))
       ) {
         openWorkflow(mode)
       }
@@ -136,12 +147,12 @@ function TaskHubTaskDetail({
               {task.ownerId === accountId &&
               (task.status === 'IN_PROGRESS' || (task.status === 'TODO' && task.canStart)) ? (
                 <Button size="sm" onClick={() => openWorkflow('plan')}>
-                  {t('taskHub.planAction', 'Plan with AI')}
+                  {taskHubConversationActionLabel(t, 'task', conversations.task)}
                 </Button>
               ) : null}
               {task.reviewerId === accountId && task.status === 'READY_FOR_ACCEPTANCE' ? (
                 <Button size="sm" onClick={() => openWorkflow('review')}>
-                  {t('taskHub.reviewAction', 'Review with AI')}
+                  {taskHubConversationActionLabel(t, 'review', conversations.review)}
                 </Button>
               ) : null}
             </div>
@@ -180,7 +191,8 @@ function TaskHubTaskDetail({
             accountId={accountId}
             taskId={id}
             threads={threads}
-            binding={binding}
+            conversations={conversations}
+            canReview={task.reviewerId === accountId}
           />
           <TaskHubWorkspacePanel
             result={workspace.result}
@@ -241,7 +253,7 @@ export function TaskHubTasks(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const search = useDeferredValue(query.trim().toLowerCase())
   const accountId = result?.ok ? result.data.accountId : null
-  const bindings = result?.ok ? (result.data.bindings ?? {}) : {}
+  const conversationLinks = result?.ok ? result.data.conversationLinks : {}
   const tasks = result?.ok
     ? result.data.tasks.filter(
         (task) => !search || `${task.code} ${task.title}`.toLowerCase().includes(search)
@@ -258,7 +270,7 @@ export function TaskHubTasks(): React.JSX.Element {
           id={selectedId}
           accountId={accountId}
           threads={allThreads}
-          binding={bindings[selectedId] ?? null}
+          conversations={conversationLinks[selectedId] ?? { task: null, review: null }}
           initialWorkflow={selection?.workflow ?? null}
           onBack={() => setSelection(null)}
         />
@@ -312,7 +324,7 @@ export function TaskHubTasks(): React.JSX.Element {
       </div>
       {accountId ? (
         <TaskHubBoard
-          bindings={bindings}
+          conversationLinks={conversationLinks}
           tasks={tasks}
           threads={allThreads}
           showBlocked={
@@ -324,7 +336,15 @@ export function TaskHubTasks(): React.JSX.Element {
             setOtherOpen(false)
             setSelection({ id, workflow: null })
           }}
-          onReview={(id) => setSelection({ id, workflow: 'review' })}
+          onWorkflow={(id, workflow) => {
+            setOtherOpen(false)
+            const binding = conversationLinks[id]?.[workflow === 'plan' ? 'task' : 'review']
+            if (binding) {
+              openTaskHubConversation(binding, allThreads)
+            } else {
+              setSelection({ id, workflow })
+            }
+          }}
         />
       ) : null}
       {promptSettingsOpen ? (

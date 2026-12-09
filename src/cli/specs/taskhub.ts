@@ -5,15 +5,15 @@ export const TASKHUB_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['taskhub', 'bind'],
     summary: 'Link the current Orca conversation with a TaskHub task',
-    usage: 'orca taskhub bind <task-id> [--json]',
-    allowedFlags: [...CLI_GLOBAL_FLAGS, 'task-id'],
+    usage: 'orca taskhub bind <task-id> [--kind task|review] [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'task-id', 'kind'],
     positionalArgs: ['task-id']
   },
   {
     path: ['taskhub', 'unbind'],
     summary: 'Detach the current Orca conversation from a TaskHub task',
-    usage: 'orca taskhub unbind <task-id> [--json]',
-    allowedFlags: [...CLI_GLOBAL_FLAGS, 'task-id'],
+    usage: 'orca taskhub unbind <task-id> [--kind task|review] [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'task-id', 'kind'],
     positionalArgs: ['task-id']
   },
   {

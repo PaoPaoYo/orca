@@ -13,16 +13,6 @@ const session = lazyZodSchema(() =>
     user: z.object({ id: z.string() }).nullish()
   })
 )
-const conversation = lazyZodSchema(() =>
-  z.object({
-    threadId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/),
-    title: z.string().max(1024)
-  })
-)
-const development = lazyZodSchema(() => z.object({ conversations: z.array(conversation) }))
-const indexes = lazyZodSchema(() =>
-  z.object({ bindings: z.record(z.string(), z.object({ taskId: z.string(), title: z.string() })) })
-)
 const boardTask = lazyZodSchema(() =>
   z.object({
     id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/),
@@ -49,8 +39,6 @@ const boardTask = lazyZodSchema(() =>
 const board = lazyZodSchema(() => z.object({ tasks: z.array(z.unknown()) }))
 export type CompanionBoardTask = z.infer<typeof boardTask>
 
-export type CompanionConversation = z.infer<typeof conversation>
-
 export function taskHubCompanionRoot(value: unknown): URL {
   const url = new URL(descriptor.parse(value).url)
   if (
@@ -71,11 +59,9 @@ export function taskHubCompanionRoot(value: unknown): URL {
   return url
 }
 
-async function request(root: URL, route: string, method = 'GET', data?: unknown): Promise<unknown> {
+async function request(root: URL, route: string): Promise<unknown> {
   const result = await fetch(new URL(`api/local/taskhub/${route}`, root), {
-    method,
-    headers: { 'x-taskboard-client': 'taskctl', 'content-type': 'application/json' },
-    ...(data ? { body: JSON.stringify(data) } : {}),
+    headers: { 'x-taskboard-client': 'taskctl' },
     redirect: 'error',
     signal: AbortSignal.timeout(8_000)
   })
@@ -117,7 +103,6 @@ export async function openTaskHubCompanion(accountId: string) {
   ) {
     return null
   }
-  const route = (taskId: string, suffix: string) => `tasks/${encodeURIComponent(taskId)}/${suffix}`
   return {
     async boardTasks(
       route: 'board/tasks' | 'board/tasks/archived' | 'board/review-inbox'
@@ -127,40 +112,6 @@ export async function openTaskHubCompanion(accountId: string) {
         const parsed = boardTask.safeParse(task)
         return parsed.success ? [parsed.data] : []
       })
-    },
-    async bindings(): Promise<Map<string, CompanionConversation>> {
-      const { bindings } = indexes.parse(await request(root, 'board/session-bindings'))
-      return new Map(
-        Object.entries(bindings).flatMap(([threadId, { taskId, title }]) => {
-          const parsed = conversation.safeParse({ threadId, title })
-          return parsed.success ? [[taskId, parsed.data]] : []
-        })
-      )
-    },
-    async binding(taskId: string): Promise<CompanionConversation | null> {
-      const details = development.parse(await request(root, route(taskId, 'development')))
-      return details.conversations.at(-1) ?? null
-    },
-    async bind(
-      taskId: string,
-      threadId: string,
-      title: string,
-      ifUnbound: boolean
-    ): Promise<boolean> {
-      const result = development.parse(
-        await request(root, route(taskId, 'conversations'), 'POST', {
-          threadId,
-          title: title.slice(0, 240),
-          ifUnbound
-        })
-      )
-      return result.conversations.at(-1)?.threadId === threadId
-    },
-    async unbind(taskId: string, threadId: string): Promise<boolean> {
-      const result = development.parse(
-        await request(root, route(taskId, 'conversations'), 'DELETE', { threadId })
-      )
-      return result.conversations.length === 0
     }
   }
 }

@@ -2026,6 +2026,7 @@
     "taskHub.bindingCancel",
     "taskHub.bindingChanged",
     "taskHub.cliMissing",
+    "taskHub.noMatchingConversation",
     "taskHub.requestFailed",
     "taskHub.retryReviewProposal",
     "taskHub.reviewConfirm",

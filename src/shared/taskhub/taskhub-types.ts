@@ -1,12 +1,16 @@
 import type { TaskHubReviewProposal } from './taskhub-review'
-import type { TaskHubBinding } from './taskhub-binding'
+import type {
+  TaskHubBinding,
+  TaskHubConversationKind,
+  TaskHubConversationLinks
+} from './taskhub-binding'
 
 export type TaskHubRole = 'task_owner' | 'acceptor'
 
 export type TaskHubWorkbench = {
   accountId: string
   tasks: TaskHubTask[]
-  bindings?: Record<string, TaskHubBinding | null>
+  conversationLinks: Record<string, TaskHubConversationLinks>
 }
 
 export type TaskHubEvent = {
@@ -95,6 +99,7 @@ export type TaskHubFailure =
   | 'request-failed'
   | 'wrong-profile'
   | 'binding-changed'
+  | 'no-matching-conversation'
 export type TaskHubResult<T> = { ok: true; data: T } | { ok: false; error: TaskHubFailure }
 
 export type TaskHubApi = {
@@ -118,15 +123,17 @@ export type TaskHubApi = {
     workspaceId: string
     expected: TaskHubBinding | null
   }): Promise<TaskHubResult<TaskHubDetail>>
-  bind(
+  changeConversation(
     key: TaskHubWorkspaceKey,
-    binding: TaskHubBinding | null,
+    kind: TaskHubConversationKind,
+    desired: TaskHubBinding | null,
     expected: TaskHubBinding | null
-  ): Promise<TaskHubResult<TaskHubBinding | null>>
+  ): Promise<TaskHubResult<null>>
+  listConversations(): Promise<TaskHubResult<TaskHubBinding[]>>
   migrateBindings(
     accountId: string,
     bindings: { taskId: string; binding: TaskHubBinding }[]
-  ): Promise<TaskHubResult<Record<string, TaskHubBinding | null>>>
+  ): Promise<TaskHubResult<Record<string, TaskHubConversationLinks>>>
   workspace(key: TaskHubWorkspaceKey): Promise<TaskHubResult<TaskHubWorkspace>>
   saveWorkspace(
     key: TaskHubWorkspaceKey,

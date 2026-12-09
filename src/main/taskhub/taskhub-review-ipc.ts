@@ -4,6 +4,8 @@ import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 import { taskHubId } from './taskhub-data'
+import { nativeTaskHubConversation } from './taskhub-conversation-catalog'
+import { publishTaskHubRefresh } from './taskhub-refresh'
 import { readReviewContext, reviewAccount, submitTaskHubReview } from './taskhub-review-operations'
 
 const key = lazyZodSchema(() => z.object({ accountId: taskHubId, taskId: taskHubId }))
@@ -32,17 +34,29 @@ export function registerTaskHubReviewHandlers(
       if (!(await ownsReviewerAccount(accountId))) {
         return failure
       }
-      const sessions = await runtime.listWorkspaceStructuredSessions(workspaceId)
+      const session = (await runtime.openAgentSessionRecordStore()).getConversation(sessionId)
       const context = await readReviewContext(taskId, accountId)
       if (
-        !sessions.sessionIds.includes(sessionId) ||
+        session?.location.workspaceId !== workspaceId ||
+        session.location.executionHostId !== 'local' ||
         !context.ok ||
         !context.data.pendingClosure ||
         context.data.task.status !== 'READY_FOR_ACCEPTANCE'
       ) {
         return failure
       }
-      await store.beginReview(accountId, taskId, sessionId)
+      if (
+        !(await store.changeConversation(
+          accountId,
+          taskId,
+          'review',
+          nativeTaskHubConversation(session),
+          null
+        ))
+      ) {
+        return { ok: false, error: 'binding-changed' }
+      }
+      await publishTaskHubRefresh().catch(() => {})
       return { ok: true, data: null }
     } catch {
       return failure

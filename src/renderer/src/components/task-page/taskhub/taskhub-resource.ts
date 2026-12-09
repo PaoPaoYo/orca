@@ -57,6 +57,8 @@ export function taskHubError(t: Translate, error: TaskHubFailure): string {
         'taskHub.bindingChanged',
         'This task’s conversation binding changed. Refresh and try again.'
       )
+    case 'no-matching-conversation':
+      return t('taskHub.noMatchingConversation', 'No matching Orca conversation was found.')
     case 'request-failed':
       return t(
         'taskHub.requestFailed',

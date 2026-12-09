@@ -7,12 +7,15 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import {
   taskHubBindingSchema,
   sameTaskHubConversation,
-  type TaskHubBinding
+  type TaskHubBinding,
+  type TaskHubConversationKind,
+  type TaskHubConversationLinks
 } from '../../shared/taskhub/taskhub-binding'
 import { readFile } from 'node:fs/promises'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
 import type { TaskHubScope, TaskHubWorkspace } from '../../shared/taskhub/taskhub-types'
 
 const stateSchema = lazyZodSchema(() =>
@@ -20,6 +23,7 @@ const stateSchema = lazyZodSchema(() =>
     directories: z.record(z.string(), z.string().nullable()),
     suggestions: z.record(z.string(), z.string()),
     bindings: z.record(z.string(), taskHubBindingSchema.nullable()).default({}),
+    reviewBindings: z.record(z.string(), taskHubBindingSchema.nullable()).default({}),
     reviews: z
       .record(
         z.string(),
@@ -29,6 +33,17 @@ const stateSchema = lazyZodSchema(() =>
   })
 )
 type State = z.infer<typeof stateSchema>
+
+function readConversationLinks(state: State, key: string): TaskHubConversationLinks {
+  return { task: state.bindings[key] ?? null, review: state.reviewBindings[key] ?? null }
+}
+
+function matchesConversation(
+  current: TaskHubBinding | null,
+  expected: TaskHubBinding | null
+): boolean {
+  return current && expected ? sameTaskHubConversation(current, expected) : current === expected
+}
 
 export class TaskHubDevelopmentStore {
   private queue: Promise<unknown> = Promise.resolve()
@@ -40,7 +55,13 @@ export class TaskHubDevelopmentStore {
       return stateSchema.parse(JSON.parse(await readFile(this.path, 'utf8')))
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        return { directories: {}, suggestions: {}, bindings: {}, reviews: {} }
+        return {
+          directories: {},
+          suggestions: {},
+          bindings: {},
+          reviewBindings: {},
+          reviews: {}
+        }
       }
       throw error
     }
@@ -62,35 +83,44 @@ export class TaskHubDevelopmentStore {
     }
   }
 
-  async bindings(
+  async conversationLinks(
     accountId: string,
     taskIds: readonly string[]
-  ): Promise<Record<string, TaskHubBinding | null>> {
+  ): Promise<Record<string, TaskHubConversationLinks>> {
     await this.queue
     const state = await this.read()
     return Object.fromEntries(
       taskIds.flatMap((taskId) => {
-        const item = state.bindings[JSON.stringify([accountId, taskId])]
-        return item === undefined ? [] : [[taskId, item]]
+        const key = JSON.stringify([accountId, taskId])
+        return Object.hasOwn(state.reviewBindings, key) || Object.hasOwn(state.bindings, key)
+          ? [[taskId, readConversationLinks(state, key)]]
+          : []
       })
     )
   }
 
-  saveBinding(
+  changeConversation(
     accountId: string,
     taskId: string,
+    kind: TaskHubConversationKind,
     desired: TaskHubBinding | null,
     expected: TaskHubBinding | null
   ): Promise<boolean> {
     return this.update((state) => {
       const key = JSON.stringify([accountId, taskId])
-      const current = state.bindings[key] ?? null
-      const matches =
-        current && expected ? sameTaskHubConversation(current, expected) : current === expected
-      if (!matches) {
+      const target = kind === 'task' ? state.bindings : state.reviewBindings
+      if (!matchesConversation(target[key] ?? null, expected)) {
         return false
       }
-      state.bindings[key] = desired
+      target[key] = desired
+      if (kind === 'review') {
+        const sessionId = desired && chatPaneKeySessionId(desired.paneKey)
+        if (!sessionId) {
+          delete state.reviews[key]
+        } else if (state.reviews[key]?.sessionId !== sessionId) {
+          state.reviews[key] = { sessionId, proposal: null }
+        }
+      }
       return true
     })
   }
@@ -129,12 +159,6 @@ export class TaskHubDevelopmentStore {
     return state.reviews[JSON.stringify([accountId, taskId])] ?? null
   }
 
-  beginReview(accountId: string, taskId: string, sessionId: string): Promise<void> {
-    return this.update((state) => {
-      state.reviews[JSON.stringify([accountId, taskId])] = { sessionId, proposal: null }
-    })
-  }
-
   saveReviewProposal(
     accountId: string,
     taskId: string,
@@ -153,10 +177,11 @@ export class TaskHubDevelopmentStore {
   clearReviewProposal(accountId: string, taskId: string, proposalId: string): Promise<boolean> {
     return this.update((state) => {
       const key = JSON.stringify([accountId, taskId])
-      if (state.reviews[key]?.proposal?.id !== proposalId) {
+      const review = state.reviews[key]
+      if (review?.proposal?.id !== proposalId) {
         return false
       }
-      delete state.reviews[key]
+      review.proposal = null
       return true
     })
   }

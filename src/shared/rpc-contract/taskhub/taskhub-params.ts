@@ -8,7 +8,8 @@ export const TaskHubConversationParams = lazyZodSchema(() =>
       taskId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/),
       orcaSessionId: z.string().min(1).max(1024).optional(),
       paneKey: z.string().min(1).max(1024).optional(),
-      codexThreadId: z.string().min(1).max(1024).optional()
+      codexThreadId: z.string().min(1).max(1024).optional(),
+      kind: z.enum(['task', 'review']).optional()
     })
     .strict()
 )

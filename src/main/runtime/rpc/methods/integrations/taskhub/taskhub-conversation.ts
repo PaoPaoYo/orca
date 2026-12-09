@@ -1,8 +1,5 @@
 import { agentSessionProviderHandleChainHead } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import {
-  chatPaneKey,
-  chatPaneKeySessionId
-} from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/chat-pane-address'
 import {
   sameTaskHubConversation,
   type TaskHubBinding
@@ -15,11 +12,8 @@ import {
   parseTaskHubDetail,
   parseTaskHubWorkbenchAccount
 } from '../../../../../taskhub/taskhub-data'
-import {
-  saveTaskHubBinding,
-  taskHubBindingForTask,
-  taskHubCodexThread
-} from '../../../../../taskhub/taskhub-binding-authority'
+import { getTaskHubDevelopmentStore } from '../../../../../taskhub/taskhub-development-store'
+import { nativeTaskHubConversation } from '../../../../../taskhub/taskhub-conversation-catalog'
 import { publishTaskHubRefresh } from '../../../../../taskhub/taskhub-refresh'
 
 type ConversationInput = z.infer<typeof TaskHubConversationParams>
@@ -45,18 +39,13 @@ async function localConversation(
       !session ||
       session.location.executionHostId !== 'local' ||
       !handle ||
-      (params.codexThreadId &&
-        (session.provider !== 'codex' || handle.nativeId !== params.codexThreadId))
+      (session.provider === 'codex' &&
+        params.codexThreadId &&
+        handle.nativeId !== params.codexThreadId)
     ) {
       throw new Error('Orca could not verify the current native chat conversation.')
     }
-    return {
-      paneKey: chatPaneKey(session.sessionId),
-      workspaceId: session.location.workspaceId,
-      hostId: 'local',
-      title: session.provider,
-      sessionId: session.sessionId
-    }
+    return nativeTaskHubConversation(session)
   }
   const paneKey = params.paneKey
   const rows = paneKey
@@ -73,8 +62,8 @@ async function localConversation(
       !row.connectionId &&
       row.executionHost !== 'shared' &&
       !row.providerSessionOnly &&
-      (!params.codexThreadId || row.providerSession?.id === params.codexThreadId) &&
-      Boolean(row.providerSession?.id)
+      (paneKey || !params.codexThreadId || row.providerSession?.id === params.codexThreadId) &&
+      Boolean(row.providerSession?.id || row.orcaSessionId)
   )
   const keySet = new Set(candidates.map((row) => row.paneKey))
   const row = candidates.toSorted((a, b) => b.receivedAt - a.receivedAt)[0]
@@ -94,6 +83,7 @@ async function localConversation(
     workspaceId: row.worktreeId,
     hostId: 'local',
     title: row.agentType || 'Conversation',
+    ...(row.agentType ? { agent: row.agentType } : {}),
     sessionId:
       chatPaneKeySessionId(row.paneKey) ?? row.providerSession?.id ?? row.orcaSessionId ?? null
   }
@@ -111,35 +101,37 @@ export async function changeTaskHubConversation(
     throw new Error(`Could not verify TaskHub account (${account.error}).`)
   }
   const { accountId, tasks } = account.data
-  if (!tasks.some((task) => task.id === params.taskId)) {
+  const store = getTaskHubDevelopmentStore()
+  const links = (await store.conversationLinks(accountId, [params.taskId]))[params.taskId]
+  const kind =
+    params.kind ??
+    (links?.review && sameTaskHubConversation(links.review, binding) ? 'review' : 'task')
+  if (kind === 'review' || !tasks.some((task) => task.id === params.taskId)) {
     const task = await readTaskHub(['task', 'show', '--id', params.taskId], (value) =>
       parseTaskHubDetail(value, params.taskId)
     )
-    if (!task.ok) {
-      throw new Error('Could not verify this TaskHub task.')
+    if (!task.ok || (!remove && kind === 'review' && task.data.reviewerId !== accountId)) {
+      throw new Error('Could not verify the TaskHub task or its reviewer.')
     }
   }
-  const current = await taskHubBindingForTask(accountId, params.taskId)
-  const matches = current?.codexThreadId
-    ? current.codexThreadId === (await taskHubCodexThread(binding, ctx.runtime))
-    : current && sameTaskHubConversation(current, binding)
-  if (current && !matches) {
-    throw new Error(
-      'This task is linked to a different conversation. Change the binding from the task detail.'
-    )
+  const current = links?.[kind] ?? null
+  if (current && !sameTaskHubConversation(current, binding)) {
+    if (remove) {
+      return { taskId: params.taskId, kind, binding: null }
+    }
+    throw new Error('This TaskHub slot is already bound. Change the binding from the task detail.')
   }
-  if (!remove || current !== null) {
-    const saved = await saveTaskHubBinding({
+  if (
+    !(await store.changeConversation(
       accountId,
-      taskId: params.taskId,
-      desired: remove ? null : binding,
-      expected: current,
-      runtime: ctx.runtime
-    })
-    if (!saved) {
-      throw new Error('The conversation binding changed. Re-open the task and retry.')
-    }
-    await publishTaskHubRefresh().catch(() => {})
+      params.taskId,
+      kind,
+      remove ? null : binding,
+      current
+    ))
+  ) {
+    throw new Error('The conversation binding changed. Re-open the task and retry.')
   }
-  return { taskId: params.taskId, binding: remove ? null : binding }
+  await publishTaskHubRefresh().catch(() => {})
+  return { taskId: params.taskId, kind, binding: remove ? null : binding }
 }

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -9,82 +10,185 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { createActivityThreadActions } from '@/components/activity/thread-list/activity-thread-actions'
 import { threadAgentStateLabel } from '@/components/activity/threads/activity-thread-presentation'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
-import type { TaskHubBinding } from '../../../../../shared/taskhub/taskhub-binding'
-import { taskHubError } from './taskhub-resource'
+import {
+  sameTaskHubConversation,
+  type TaskHubBinding,
+  type TaskHubConversationKind,
+  type TaskHubConversationLinks
+} from '../../../../../shared/taskhub/taskhub-binding'
+import type { TaskHubResult } from '../../../../../shared/taskhub/taskhub-types'
+import { taskHubError, useTaskHubRead } from './taskhub-resource'
 import { useAppStore } from '@/store'
-import { findTaskHubConversation, taskHubConversation } from './taskhub-conversations'
+import {
+  findTaskHubConversation,
+  openTaskHubConversation,
+  taskHubConversation
+} from './taskhub-conversations'
+function conversationKey({ hostId, paneKey, workspaceId, sessionId }: TaskHubBinding): string {
+  return JSON.stringify([hostId, workspaceId, paneKey, sessionId])
+}
 
 export function TaskHubConversationPanel({
   accountId,
   taskId,
-  binding,
+  conversations,
+  canReview,
   threads
 }: {
   accountId: string
   taskId: string
-  binding: TaskHubBinding | null
+  conversations: TaskHubConversationLinks
+  canReview: boolean
   threads: AgentPaneThread[]
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<TaskHubConversationKind | null>(null)
   const [selected, setSelected] = useState('')
-  const thread = findTaskHubConversation(binding, threads)
-  const candidates = threads.map((candidate) => ({
-    candidate,
-    key: JSON.stringify([candidate.worktree.id, candidate.paneKey])
-  }))
-  const selectedThread = candidates.find(({ key }) => key === selected)?.candidate
-  const changeBinding = (candidate: AgentPaneThread | null): void => {
+  const [query, setQuery] = useState('')
+  const read = useCallback(
+    () => (editing ? window.api?.taskHub?.listConversations() : undefined),
+    [editing]
+  )
+  const inventory = useTaskHubRead(read)
+  const catalog = inventory.result?.ok ? inventory.result.data : []
+  const allWorktrees = useAppStore((state) => state.allWorktrees)
+  const projects = new Map(allWorktrees().map(({ id, displayName }) => [id, displayName]))
+  const active = editing ? threads.map(taskHubConversation) : []
+  const options = [
+    ...active,
+    ...catalog.filter((item) => !active.some((thread) => sameTaskHubConversation(item, thread)))
+  ]
+    .filter(
+      (item) =>
+        !editing ||
+        !conversations[editing] ||
+        !sameTaskHubConversation(conversations[editing], item)
+    )
+    .map((item) => ({
+      item,
+      key: conversationKey(item),
+      label: [item.agent, item.title, projects.get(item.workspaceId)].filter(Boolean).join(' · ')
+    }))
+  const results = options
+    .filter(({ label }) => label.toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 50)
+  const choice = options.find(({ key }) => key === selected)?.item
+  const change = (
+    run: () => Promise<TaskHubResult<null>> | undefined,
+    closeAfter = false
+  ): void => {
     setSaving(true)
-    const next = candidate ? taskHubConversation(candidate) : null
-    const request = window.api?.taskHub?.bind({ accountId, taskId }, next, binding)
-    void Promise.resolve(request)
+    void Promise.resolve(run())
       .then((result) => {
-        if (result?.ok) {
-          setEditing(false)
-          setSelected('')
-        } else {
+        if (!result?.ok) {
           toast.error(taskHubError(t, result?.error ?? 'request-failed'))
+        } else if (closeAfter) {
+          setEditing(null)
+          setSelected('')
+          setQuery('')
         }
       })
-      .catch(() => {
+      .catch(() =>
         toast.error(
           t('taskHub.bindingError', 'Could not save the conversation binding on this device.')
         )
-      })
+      )
       .finally(() => setSaving(false))
   }
-  const openConversation = (): void => {
-    if (!thread) {
-      return
-    }
-    const { acknowledgeAgents, unacknowledgeAgents } = useAppStore.getState()
-    createActivityThreadActions({
-      getMarkAllReadThreads: () => threads,
-      acknowledgeAgents,
-      unacknowledgeAgents
-    }).selectThread(thread)
+  const edit = (kind: TaskHubConversationKind, binding: TaskHubBinding | null): void => {
+    change(
+      () =>
+        window.api?.taskHub?.changeConversation(
+          { accountId, taskId },
+          kind,
+          binding,
+          conversations[kind]
+        ),
+      Boolean(binding)
+    )
   }
+  const visibleKinds: TaskHubConversationKind[] =
+    canReview || conversations.review ? ['task', 'review'] : ['task']
   return (
-    <section className="space-y-2 rounded-md border border-border p-3 text-sm">
+    <section className="space-y-3 rounded-md border border-border p-3 text-sm">
       <h3 className="font-medium">{t('taskHub.conversation', 'Conversation')}</h3>
-      {binding ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 break-words">{thread?.paneTitle ?? binding.title}</span>
-          <span className="text-xs text-muted-foreground">
-            {thread
-              ? threadAgentStateLabel(thread, t)
-              : t('taskHub.sessionUnavailable', 'Conversation unavailable')}
-          </span>
-        </div>
-      ) : null}
+      {visibleKinds.map((kind) => {
+        const binding = conversations[kind]
+        const thread = findTaskHubConversation(binding, threads)
+        const label =
+          kind === 'task'
+            ? t('taskHub.taskConversation', 'Task conversation')
+            : t('taskHub.reviewConversation', 'Review conversation')
+        return (
+          <div key={kind} className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 space-y-1">
+              <div className="font-medium">{label}</div>
+              <div className="break-words text-xs text-muted-foreground">
+                {binding
+                  ? [
+                      binding.agent,
+                      thread?.paneTitle ?? binding.title,
+                      thread ? threadAgentStateLabel(thread, t) : projects.get(binding.workspaceId)
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : t('taskHub.conversationUnbound', 'No conversation linked')}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {binding ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => openTaskHubConversation(binding, threads)}
+                >
+                  {t('taskHub.openConversation', 'Open conversation')}
+                </Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={saving}
+                onClick={() => {
+                  setEditing(kind)
+                  setSelected('')
+                  setQuery('')
+                }}
+              >
+                {binding
+                  ? t('taskHub.changeConversation', 'Change conversation')
+                  : t('taskHub.bindConversation', 'Bind conversation')}
+              </Button>
+              {binding ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={saving}
+                  onClick={() => edit(kind, null)}
+                >
+                  {t('taskHub.unbindConversation', 'Unbind')}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        )
+      })}
       {editing ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={selected} onValueChange={setSelected}>
+          <Input
+            className="h-8 max-w-sm"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setSelected('')
+            }}
+            aria-label={t('taskHub.searchConversations', 'Search conversations')}
+            placeholder={t('taskHub.searchConversations', 'Search conversations')}
+          />
+          <Select value={selected} onValueChange={setSelected} disabled={!results.length}>
             <SelectTrigger
               className="w-full max-w-sm"
               aria-label={t('taskHub.chooseConversation', 'Choose an Orca conversation')}
@@ -94,18 +198,17 @@ export function TaskHubConversationPanel({
               />
             </SelectTrigger>
             <SelectContent>
-              {candidates.map(({ candidate, key }) => (
+              {results.map(({ key, label }) => (
                 <SelectItem key={key} value={key}>
-                  {candidate.paneTitle} · {candidate.worktree.displayName} ·{' '}
-                  {threadAgentStateLabel(candidate, t)}
+                  {label}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <Button
             size="sm"
-            disabled={saving || !selectedThread}
-            onClick={() => selectedThread && changeBinding(selectedThread)}
+            disabled={saving || !choice}
+            onClick={() => choice && edit(editing, choice)}
           >
             {t('taskHub.saveBinding', 'Save binding')}
           </Button>
@@ -113,45 +216,20 @@ export function TaskHubConversationPanel({
             size="sm"
             variant="ghost"
             onClick={() => {
-              setEditing(false)
+              setEditing(null)
               setSelected('')
+              setQuery('')
             }}
           >
             {t('taskHub.bindingCancel', 'Cancel')}
           </Button>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          {thread ? (
-            <Button size="sm" variant="secondary" onClick={openConversation}>
-              {t('taskHub.openConversation', 'Open conversation')}
-            </Button>
-          ) : null}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={threads.length === 0}
-            onClick={() => setEditing(true)}
-          >
-            {binding
-              ? t('taskHub.replaceBinding', 'Change binding')
-              : t('taskHub.bindConversation', 'Bind conversation')}
-          </Button>
-          {binding ? (
-            <Button size="sm" variant="ghost" disabled={saving} onClick={() => changeBinding(null)}>
-              {t('taskHub.unbindConversation', 'Unbind')}
-            </Button>
-          ) : null}
-          {!binding && threads.length === 0 ? (
-            <span className="text-xs text-muted-foreground">
-              {t(
-                'taskHub.noConversations',
-                'Start a workspace with an agent to bind its conversation.'
-              )}
-            </span>
+          {!results.length && !inventory.refreshing ? (
+            <p className="text-xs text-muted-foreground">
+              {t('taskHub.noConversations', 'No matching Orca conversations.')}
+            </p>
           ) : null}
         </div>
-      )}
+      ) : null}
     </section>
   )
 }

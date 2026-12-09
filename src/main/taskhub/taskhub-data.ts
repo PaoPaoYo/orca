@@ -145,5 +145,9 @@ const workbenchAccount = lazyZodSchema(() =>
 )
 
 export function parseTaskHubWorkbenchAccount(value: unknown): TaskHubWorkbench {
-  return { accountId: workbenchAccount.parse(value).user.id, tasks: parseTaskHubWorkbench(value) }
+  return {
+    accountId: workbenchAccount.parse(value).user.id,
+    tasks: parseTaskHubWorkbench(value),
+    conversationLinks: {}
+  }
 }

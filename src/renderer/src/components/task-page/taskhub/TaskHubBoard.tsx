@@ -12,7 +12,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
-import type { TaskHubBinding } from '../../../../../shared/taskhub/taskhub-binding'
+import type { TaskHubConversationLinks } from '../../../../../shared/taskhub/taskhub-binding'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TaskHubTask } from '../../../../../shared/taskhub/taskhub-types'
 import { findTaskHubConversation } from './taskhub-conversations'
@@ -40,20 +40,20 @@ function statusIndicator(status: string) {
 }
 
 export function TaskHubBoard({
-  bindings,
+  conversationLinks,
   tasks,
   threads,
   onOpen,
-  onReview,
+  onWorkflow,
   showBlocked,
   otherOpen,
   onOtherOpenChange
 }: {
-  bindings: Record<string, TaskHubBinding | null>
+  conversationLinks: Record<string, TaskHubConversationLinks>
   tasks: readonly TaskHubTask[]
   threads: readonly AgentPaneThread[]
   onOpen: (taskId: string) => void
-  onReview: (taskId: string) => void
+  onWorkflow: (taskId: string, mode: 'plan' | 'review') => void
   showBlocked: boolean
   otherOpen: boolean
   onOtherOpenChange: (open: boolean) => void
@@ -61,18 +61,31 @@ export function TaskHubBoard({
   const t = useTranslate()
   const sections = groupTaskHubCards(
     tasks.map((task) => {
-      const binding = bindings[task.id] ?? null
-      const thread = findTaskHubConversation(binding, threads)
+      const links = conversationLinks[task.id] ?? { task: null, review: null }
+      const linkedSessions = [links.task, links.review].filter((item) => item !== null)
       const live = taskHubShowsLiveStatus(task.status)
-      const session = live && binding ? taskHubCardSession(thread) : null
+      const sessions = linkedSessions.map((binding) => {
+        const thread = findTaskHubConversation(binding, threads)
+        const session = live ? taskHubCardSession(thread) : null
+        const unread = live && thread?.unread === true
+        return { binding, thread, session, unread }
+      })
+      const leading =
+        sessions.find(({ unread }) => unread) ??
+        sessions.find(
+          ({ session }) => session?.attention === 'approval' || session?.attention === 'input'
+        ) ??
+        sessions.find(({ session }) => session?.attention === 'working') ??
+        sessions[0]
       return {
         task,
-        binding,
-        thread,
-        session,
-        attention: session?.attention ?? 'none',
-        unread: live && thread?.unread === true,
-        activityAt: thread?.latestTimestamp
+        links,
+        binding: leading?.binding ?? null,
+        thread: leading?.thread,
+        session: leading?.session ?? null,
+        attention: leading?.session?.attention ?? 'none',
+        unread: leading?.unread === true,
+        activityAt: Math.max(0, ...sessions.map(({ thread }) => thread?.latestTimestamp ?? 0))
       }
     })
   )
@@ -86,7 +99,7 @@ export function TaskHubBoard({
   )
   const renderCards = (cards: (typeof sections)[number]['cards']) =>
     cards.map((card) => (
-      <TaskHubCard key={card.task.id} {...card} onOpen={onOpen} onReview={onReview} />
+      <TaskHubCard key={card.task.id} {...card} onOpen={onOpen} onWorkflow={onWorkflow} />
     ))
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-4">

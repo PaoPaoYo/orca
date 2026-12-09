@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os'
 import { z } from 'zod'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { taskHubBindingSchema } from '../../shared/taskhub/taskhub-binding'
 import type { TaskHubDetail, TaskHubResult } from '../../shared/taskhub/taskhub-types'
 import { readTaskHub } from './taskhub-cli'
 import { parseTaskHubDetail, taskHubId } from './taskhub-data'
-import { saveTaskHubBinding } from './taskhub-binding-authority'
+import { nativeTaskHubConversation } from './taskhub-conversation-catalog'
+import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 import { publishTaskHubRefresh } from './taskhub-refresh'
 
 const requestSchema = lazyZodSchema(() =>
@@ -125,19 +125,13 @@ export function registerTaskHubPlanningHandler(
         ) {
           return { ok: false, error: 'request-failed' }
         }
-        const saved = await saveTaskHubBinding({
+        const saved = await getTaskHubDevelopmentStore().changeConversation(
           accountId,
           taskId,
-          desired: {
-            paneKey: chatPaneKey(sessionId),
-            workspaceId,
-            hostId: 'local',
-            title: task.data.title,
-            sessionId
-          },
-          expected,
-          runtime
-        })
+          'task',
+          nativeTaskHubConversation(session),
+          expected
+        )
         if (!saved) {
           return { ok: false, error: 'binding-changed' }
         }

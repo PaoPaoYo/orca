@@ -18,7 +18,7 @@ import {
   parseTaskHubVerification
 } from './taskhub-business-data'
 
-import { taskHubBindings } from './taskhub-binding-authority'
+import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 import { enrichTaskHubBoard } from './taskhub-board-data'
 
 const profile = lazyZodSchema(() => z.object({ baseUrl: z.string() }))
@@ -118,11 +118,11 @@ export function registerTaskHubHandlers(ipc: IpcHandleRegistrar): void {
     try {
       const { accountId } = result.data
       const tasks = await enrichTaskHubBoard(result.data)
-      const bindings = await taskHubBindings(
+      const conversationLinks = await getTaskHubDevelopmentStore().conversationLinks(
         accountId,
-        tasks.map((task) => task.id)
+        tasks.map(({ id }) => id)
       )
-      return { ok: true, data: { accountId, tasks, bindings } }
+      return { ok: true, data: { accountId, tasks, conversationLinks } }
     } catch {
       return { ok: false, error: 'request-failed' }
     }
