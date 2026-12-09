@@ -7,7 +7,8 @@ export const taskHubBindingSchema = lazyZodSchema(() =>
     workspaceId: z.string().min(1).max(4096),
     hostId: z.string().min(1).max(1024),
     title: z.string().max(1024),
-    sessionId: z.string().max(1024).nullable()
+    sessionId: z.string().max(1024).nullable(),
+    codexThreadId: z.string().max(128).optional()
   })
 )
 export type TaskHubBinding = z.infer<typeof taskHubBindingSchema>

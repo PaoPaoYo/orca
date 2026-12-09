@@ -83,7 +83,7 @@ export function registerLazyRareIpcHandlers(store: Store, runtime: OrcaRuntimeSe
       const { registerTaskHubDevelopmentHandlers } =
         await import('../../taskhub/taskhub-development-ipc')
       registerTaskHubHandlers(ipc)
-      registerTaskHubDevelopmentHandlers(ipc)
+      registerTaskHubDevelopmentHandlers(ipc, runtime)
       const { registerTaskHubPlanningHandler } = await import('../../taskhub/taskhub-planning-ipc')
       registerTaskHubPlanningHandler(ipc, runtime)
       const { registerTaskHubReviewHandlers } = await import('../../taskhub/taskhub-review-ipc')

@@ -10,7 +10,7 @@ import { taskHubBindingSchema } from '../../shared/taskhub/taskhub-binding'
 import type { TaskHubDetail, TaskHubResult } from '../../shared/taskhub/taskhub-types'
 import { readTaskHub } from './taskhub-cli'
 import { parseTaskHubDetail, taskHubId } from './taskhub-data'
-import { getTaskHubDevelopmentStore } from './taskhub-development-store'
+import { saveTaskHubBinding } from './taskhub-binding-authority'
 import { publishTaskHubRefresh } from './taskhub-refresh'
 
 const requestSchema = lazyZodSchema(() =>
@@ -97,8 +97,12 @@ export function registerTaskHubPlanningHandler(
       const { accountId, taskId, sessionId, workspaceId, expected } = parsed.data
       pending.add(taskId)
       try {
-        const sessions = await runtime.listWorkspaceStructuredSessions(workspaceId)
-        if (!sessions.sessionIds.includes(sessionId)) {
+        const session = (await runtime.openAgentSessionRecordStore()).getConversation(sessionId)
+        if (
+          session?.location.workspaceId !== workspaceId ||
+          session.location.executionHostId !== 'local' ||
+          session.provider !== 'codex'
+        ) {
           return { ok: false, error: 'request-failed' }
         }
         const owner = await readTaskHub(['whoami'], (value) => identity.parse(value))
@@ -121,18 +125,19 @@ export function registerTaskHubPlanningHandler(
         ) {
           return { ok: false, error: 'request-failed' }
         }
-        const saved = await getTaskHubDevelopmentStore().saveBinding(
+        const saved = await saveTaskHubBinding({
           accountId,
           taskId,
-          {
+          desired: {
             paneKey: chatPaneKey(sessionId),
             workspaceId,
             hostId: 'local',
             title: task.data.title,
             sessionId
           },
-          expected
-        )
+          expected,
+          runtime
+        })
         if (!saved) {
           return { ok: false, error: 'binding-changed' }
         }

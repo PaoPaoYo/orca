@@ -8,6 +8,8 @@ import { taskHubBindingSchema } from '../../shared/taskhub/taskhub-binding'
 import { publishTaskHubRefresh } from './taskhub-refresh'
 import { readTaskHub } from './taskhub-cli'
 import { parseTaskHubDetail, parseTaskHubWorkbenchAccount, taskHubId } from './taskhub-data'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { saveTaskHubBinding, taskHubBindings } from './taskhub-binding-authority'
 import { getTaskHubDevelopmentStore } from './taskhub-development-store'
 
 const keySchema = lazyZodSchema(() => z.object({ accountId: taskHubId, taskId: taskHubId }))
@@ -17,7 +19,10 @@ const migrationSchema = lazyZodSchema(() =>
   z.array(z.object({ taskId: taskHubId, binding: taskHubBindingSchema })).max(500)
 )
 
-export function registerTaskHubDevelopmentHandlers(ipc: IpcHandleRegistrar): void {
+export function registerTaskHubDevelopmentHandlers(
+  ipc: IpcHandleRegistrar,
+  runtime: OrcaRuntimeService
+): void {
   const store = getTaskHubDevelopmentStore()
   async function withTask(
     raw: unknown,
@@ -71,12 +76,13 @@ export function registerTaskHubDevelopmentHandlers(ipc: IpcHandleRegistrar): voi
       return trusted
     }
     try {
-      const saved = await store.saveBinding(
-        key.data.accountId,
-        key.data.taskId,
-        binding.data,
-        expected.data
-      )
+      const saved = await saveTaskHubBinding({
+        accountId: key.data.accountId,
+        taskId: key.data.taskId,
+        desired: binding.data,
+        expected: expected.data,
+        runtime
+      })
       if (!saved) {
         return { ok: false, error: 'binding-changed' }
       }
@@ -102,7 +108,7 @@ export function registerTaskHubDevelopmentHandlers(ipc: IpcHandleRegistrar): voi
     const bindings = migration.data.filter((item) => tasks.has(item.taskId))
     try {
       await store.migrateBindings(workbench.data.accountId, bindings)
-      return { ok: true, data: await store.bindings(workbench.data.accountId, [...tasks]) }
+      return { ok: true, data: await taskHubBindings(workbench.data.accountId, [...tasks]) }
     } catch {
       return { ok: false, error: 'request-failed' }
     }

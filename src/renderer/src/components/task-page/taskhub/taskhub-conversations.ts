@@ -27,6 +27,14 @@ export function findTaskHubConversation(
   }
   return threads.find((thread) => {
     const candidate = taskHubConversation(thread)
+    if (binding.codexThreadId) {
+      const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
+      return (
+        candidate.hostId === 'local' &&
+        thread.agentType === 'codex' &&
+        entry?.providerSession?.id === binding.codexThreadId
+      )
+    }
     return (
       candidate.hostId === binding.hostId &&
       candidate.workspaceId === binding.workspaceId &&

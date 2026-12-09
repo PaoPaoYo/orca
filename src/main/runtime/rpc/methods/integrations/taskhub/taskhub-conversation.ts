@@ -14,7 +14,11 @@ import {
   parseTaskHubDetail,
   parseTaskHubWorkbenchAccount
 } from '../../../../../taskhub/taskhub-data'
-import { getTaskHubDevelopmentStore } from '../../../../../taskhub/taskhub-development-store'
+import {
+  saveTaskHubBinding,
+  taskHubBindingForTask,
+  taskHubCodexThread
+} from '../../../../../taskhub/taskhub-binding-authority'
 import { publishTaskHubRefresh } from '../../../../../taskhub/taskhub-refresh'
 
 type ConversationInput = z.infer<typeof TaskHubConversationParams>
@@ -87,15 +91,24 @@ export async function changeTaskHubConversation(
       throw new Error('Could not verify this TaskHub task.')
     }
   }
-  const store = getTaskHubDevelopmentStore()
-  const current = (await store.bindings(accountId, [params.taskId]))[params.taskId] ?? null
-  if (current && !sameTaskHubConversation(current, binding)) {
+  const current = await taskHubBindingForTask(accountId, params.taskId)
+  const matches = current?.codexThreadId
+    ? current.codexThreadId === (await taskHubCodexThread(binding, ctx.runtime))
+    : current && sameTaskHubConversation(current, binding)
+  if (current && !matches) {
     throw new Error(
       'This task is linked to a different conversation. Change the binding from the task detail.'
     )
   }
-  if (remove ? current !== null : current === null) {
-    if (!(await store.saveBinding(accountId, params.taskId, remove ? null : binding, current))) {
+  if (!remove || current !== null) {
+    const saved = await saveTaskHubBinding({
+      accountId,
+      taskId: params.taskId,
+      desired: remove ? null : binding,
+      expected: current,
+      runtime: ctx.runtime
+    })
+    if (!saved) {
       throw new Error('The conversation binding changed. Re-open the task and retry.')
     }
     await publishTaskHubRefresh().catch(() => {})

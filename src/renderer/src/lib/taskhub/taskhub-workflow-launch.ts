@@ -1,3 +1,5 @@
+import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
@@ -30,7 +32,7 @@ function workflowPrompt(task: TaskHubDetail, mode: TaskHubWorkflowMode): string 
   const taskId = JSON.stringify(task.id)
   const lead =
     mode === 'plan'
-      ? `Plan TaskHub task ${taskId}. OrcaTaskHub verified the task has started and linked this conversation. Check the latest task with the TaskHub CLI, read the workspace and verify dependencies before giving a concrete execution plan. Stop after proposing the plan.`
+      ? `Plan TaskHub task ${taskId}. OrcaTaskHub verified the task has started and linked this conversation. Run orca taskhub bind ${taskId} from this chat to share its provider thread with TaskHub when available. Check the latest task with the TaskHub CLI, read the workspace and verify dependencies before giving a concrete execution plan. Stop after proposing the plan.`
       : `Review TaskHub task ${taskId}. Read the TaskHub skill and use taskhub task acceptance-context with the exact task ID. Verify my reviewer identity and the pending closure. Inspect available delivery, checklist, verification, and evidence. Prepare a JSON decision with result accepted or rejected and a precise comment. Rejections also need rejectType, affectedChecklistItems (each with checklistItemId, status, reason), and remediation from the verified evidence. Call orca taskhub propose-review ${taskId} --file <decision.json> so I can see and confirm the exact decision in TaskHub details. Do not submit a formal acceptance or rejection from this session. If evidence cannot support either outcome, explain the gap without proposing a decision.`
   return [lead, readTaskHubPrompts()[mode], context].filter(Boolean).join('\n\n')
 }
@@ -115,7 +117,14 @@ export async function launchTaskHubWorkflow(input: {
         }
       : {})
   })
-  if (!delivery) {
+  if (!delivery || (await delivery.outcome) !== 'recorded') {
     throw failure()
+  }
+  if (activateAndRevealWorkspace(workspaceId, { executionHostId: 'local' }) !== false) {
+    activateStructuredAgentSessionById({
+      worktreeId: workspaceId,
+      sessionId: result.sessionId,
+      target: { kind: 'local' }
+    })
   }
 }

@@ -18,7 +18,7 @@ import {
   parseTaskHubVerification
 } from './taskhub-business-data'
 
-import { getTaskHubDevelopmentStore } from './taskhub-development-store'
+import { taskHubBindings } from './taskhub-binding-authority'
 
 const profile = lazyZodSchema(() => z.object({ baseUrl: z.string() }))
 const envelope = lazyZodSchema(() => z.object({ status: z.literal('ok'), data: z.unknown() }))
@@ -116,7 +116,7 @@ export function registerTaskHubHandlers(ipc: IpcHandleRegistrar): void {
     }
     try {
       const { accountId, tasks } = result.data
-      const bindings = await getTaskHubDevelopmentStore().bindings(
+      const bindings = await taskHubBindings(
         accountId,
         tasks.map((task) => task.id)
       )
