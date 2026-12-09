@@ -6,14 +6,15 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import { taskHubConversationActionLabel } from './taskhub-conversations'
-import { CalendarClock, LoaderCircle } from 'lucide-react'
+import { CalendarClock, CircleCheck, Flag, Folder, LoaderCircle, MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { activityThreadStatusId } from '@/components/activity/threads/activity-thread-presentation'
 import type { AgentPaneThread } from '@/components/activity/threads/activity-thread-types'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
-  TaskHubBinding,
+  TaskHubConversationKind,
   TaskHubConversationLinks
 } from '../../../../../shared/taskhub/taskhub-binding'
 import type { TaskHubTask } from '../../../../../shared/taskhub/taskhub-types'
@@ -61,8 +62,6 @@ const priorityStyle: Record<string, string> = {
 export function TaskHubCard({
   task,
   links,
-  binding,
-  thread,
   session,
   unread,
   onOpen,
@@ -70,8 +69,6 @@ export function TaskHubCard({
 }: {
   task: TaskHubTask
   links: TaskHubConversationLinks
-  binding: TaskHubBinding | null
-  thread?: AgentPaneThread
   session: CardSession | null
   unread: boolean
   onOpen: (id: string) => void
@@ -104,16 +101,16 @@ export function TaskHubCard({
           ? t('taskHub.sessionStopped', 'Conversation stopped')
           : t('taskHub.sessionUnknown', 'Conversation status unknown')
   return (
-    <li className="space-y-1 rounded-md border border-border bg-background">
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <li className="rounded-md border border-border bg-card text-card-foreground">
           <button
             type="button"
             onClick={() => onOpen(task.id)}
-            className="block w-full space-y-2 rounded-md p-2.5 text-left hover:bg-accent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="block w-full space-y-1.5 rounded-md px-3 pt-2.5 pb-2 text-left hover:bg-accent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <span className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-auto font-mono text-xs text-muted-foreground">{task.code}</span>
+              <span className="mr-auto font-mono text-2xs text-muted-foreground">{task.code}</span>
               {task.pendingRevision ? (
                 <Badge variant="warning">
                   {t('taskHub.revisionPending', 'Checklist revision pending')}
@@ -139,47 +136,71 @@ export function TaskHubCard({
                 />
               ) : null}
             </span>
-            <span className="block break-words text-sm font-medium">{task.title}</span>
-            <span className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span
+              className="line-clamp-2 break-words text-sm leading-snug font-semibold"
+              title={task.title}
+            >
+              {task.title}
+            </span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted-foreground">
               {task.scopeName ? (
-                <span className="max-w-full truncate" title={task.scopeName}>
-                  {task.scopeName}
+                <span
+                  className="inline-flex min-w-0 max-w-full items-center gap-1"
+                  title={task.scopeName}
+                >
+                  <Folder className="size-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{task.scopeName}</span>
                 </span>
               ) : null}
               {task.priority ? (
-                <span className={priorityStyle[task.priority]}>{task.priority}</span>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 font-medium ${priorityStyle[task.priority] ?? ''}`}
+                >
+                  <Flag className="size-3" aria-hidden="true" />
+                  {task.priority}
+                </span>
               ) : null}
-              {task.ownerName ? (
-                <span>{t('taskHub.taskOwner', 'Owner: {{name}}', { name: task.ownerName })}</span>
-              ) : null}
-              {task.reviewerName ? (
-                <span>
-                  {t('taskHub.taskReviewer', 'Reviewer: {{name}}', { name: task.reviewerName })}
+              {task.ownerName || task.reviewerName ? (
+                <span className="inline-flex shrink-0 items-center gap-1">
+                  {task.ownerName ? (
+                    <CardPerson
+                      name={task.ownerName}
+                      label={t('taskHub.taskOwner', 'Owner: {{name}}', { name: task.ownerName })}
+                    />
+                  ) : null}
+                  {task.reviewerName ? (
+                    <CardPerson
+                      name={task.reviewerName}
+                      label={t('taskHub.taskReviewer', 'Reviewer: {{name}}', {
+                        name: task.reviewerName
+                      })}
+                    />
+                  ) : null}
                 </span>
               ) : null}
               {task.dueAt ? (
-                <span className="inline-flex items-center gap-1">
+                <span
+                  className="inline-flex shrink-0 items-center gap-1"
+                  title={t('taskHub.dueAt', 'Due {{date}}', { date: task.dueAt.slice(0, 10) })}
+                >
                   <CalendarClock aria-hidden="true" className="size-3" />
-                  {t('taskHub.dueAt', 'Due {{date}}', { date: task.dueAt.slice(0, 10) })}
+                  <time dateTime={task.dueAt}>{task.dueAt.slice(0, 10)}</time>
                 </span>
               ) : null}
             </span>
-            {binding ? (
-              <span
-                className="block truncate text-xs text-muted-foreground"
-                title={thread?.paneTitle ?? binding.title}
-              >
-                {thread?.paneTitle ?? binding.title}
-              </span>
-            ) : null}
-            {session || typeof task.progressPercent === 'number' ? (
-              <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          </button>
+          {session ||
+          typeof task.progressPercent === 'number' ||
+          links.task ||
+          showsReviewAction ? (
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border px-3 py-1.5 text-2xs text-muted-foreground">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                 {session ? (
                   <span className="inline-flex items-center gap-1">
                     {session.state === 'running' ? (
                       <LoaderCircle
                         aria-hidden="true"
-                        className="size-3 animate-spin text-callout-note motion-reduce:animate-none"
+                        className="size-3 shrink-0 animate-spin text-callout-note motion-reduce:animate-none"
                       />
                     ) : null}
                     {sessionLabel}
@@ -200,34 +221,96 @@ export function TaskHubCard({
                     })}
                   </span>
                 ) : null}
-              </span>
-            ) : null}
-          </button>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          {showsTaskAction ? (
-            <ContextMenuItem onSelect={() => onWorkflow(task.id, 'plan')}>
-              {taskHubConversationActionLabel(t, 'task', links.task)}
-            </ContextMenuItem>
+              </div>
+              {links.task || showsReviewAction ? (
+                <div className="flex shrink-0 items-center gap-0.5">
+                  {links.task ? (
+                    <ConversationAction
+                      kind="task"
+                      label={taskHubConversationActionLabel(t, 'task', links.task)}
+                      onClick={() => onWorkflow(task.id, 'plan')}
+                    />
+                  ) : null}
+                  {links.review ? (
+                    <ConversationAction
+                      kind="review"
+                      label={taskHubConversationActionLabel(t, 'review', links.review)}
+                      onClick={() => onWorkflow(task.id, 'review')}
+                    />
+                  ) : needsReview ? (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => onWorkflow(task.id, 'review')}
+                    >
+                      {t('taskHub.reviewAction', 'Review with AI')}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           ) : null}
-          {showsReviewAction ? (
-            <ContextMenuItem onSelect={() => onWorkflow(task.id, 'review')}>
-              {taskHubConversationActionLabel(t, 'review', links.review)}
-            </ContextMenuItem>
-          ) : null}
-          {showsTaskAction || showsReviewAction ? <ContextMenuSeparator /> : null}
-          <ContextMenuItem onSelect={() => onOpen(task.id)}>
-            {t('taskHub.openTaskDetails', 'Open task details')}
+        </li>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        {showsTaskAction ? (
+          <ContextMenuItem onSelect={() => onWorkflow(task.id, 'plan')}>
+            {taskHubConversationActionLabel(t, 'task', links.task)}
           </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
-      {needsReview ? (
-        <div className="px-2.5 pb-2.5">
-          <Button size="sm" variant="outline" onClick={() => onWorkflow(task.id, 'review')}>
+        ) : null}
+        {showsReviewAction ? (
+          <ContextMenuItem onSelect={() => onWorkflow(task.id, 'review')}>
             {taskHubConversationActionLabel(t, 'review', links.review)}
-          </Button>
-        </div>
-      ) : null}
-    </li>
+          </ContextMenuItem>
+        ) : null}
+        {showsTaskAction || showsReviewAction ? <ContextMenuSeparator /> : null}
+        <ContextMenuItem onSelect={() => onOpen(task.id)}>
+          {t('taskHub.openTaskDetails', 'Open task details')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+function CardPerson({ name, label }: { name: string; label: string }): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          role="img"
+          aria-label={label}
+          className="inline-flex size-4 items-center justify-center rounded-full bg-secondary text-3xs font-medium text-secondary-foreground"
+        >
+          {Array.from(name.trim()).at(0)}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function ConversationAction({
+  kind,
+  label,
+  onClick
+}: {
+  kind: TaskHubConversationKind
+  label: string
+  onClick: () => void
+}): React.JSX.Element {
+  const Icon = kind === 'review' ? CircleCheck : MessageSquare
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost-inset" size="icon-xs" aria-label={label} onClick={onClick}>
+          <Icon aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }

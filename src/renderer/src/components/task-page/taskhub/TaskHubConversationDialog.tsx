@@ -85,9 +85,8 @@ export function TaskHubConversationDialog({
       }
     } catch {
       setError('request-failed')
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
   return (
     <Dialog

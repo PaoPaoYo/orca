@@ -55,10 +55,9 @@ export function TaskHubDirectoryDialog({
       }
     } catch {
       setError('browse-failed')
-    } finally {
-      setBrowsing(false)
-      onPendingChange(false)
     }
+    setBrowsing(false)
+    onPendingChange(false)
   }
   const submit = async (value: string | null): Promise<void> => {
     if (busy) {
@@ -75,9 +74,8 @@ export function TaskHubDirectoryDialog({
       }
     } catch {
       setError('request-failed')
-    } finally {
-      onPendingChange(false)
     }
+    onPendingChange(false)
   }
 
   const errorMessage =

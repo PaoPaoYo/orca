@@ -68,7 +68,7 @@ export function TaskHubBoard({
         const thread = findTaskHubConversation(binding, threads)
         const session = live ? taskHubCardSession(thread) : null
         const unread = live && thread?.unread === true
-        return { binding, thread, session, unread }
+        return { thread, session, unread }
       })
       const leading =
         sessions.find(({ unread }) => unread) ??
@@ -80,8 +80,6 @@ export function TaskHubBoard({
       return {
         task,
         links,
-        binding: leading?.binding ?? null,
-        thread: leading?.thread,
         session: leading?.session ?? null,
         attention: leading?.session?.attention ?? 'none',
         unread: leading?.unread === true,
