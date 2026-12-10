@@ -2,11 +2,12 @@
 name: orca-cli
 description: >-
   Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
-  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
+  comments, TaskHub workspace bindings, and Orca's embedded browser through the `orca` CLI. Use when the user says
   "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
   "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
   "ask/tell/message another agent" (including an agent on a paired Orca server), or
-  "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
+  "Orca browser". Also use to bind, prepare, or execute a specific TaskHub task in an Orca
+  workspace and for opening, testing, screenshotting, or checking how a local or
   external web page renders while working in Orca, unless the user or project names another
   browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git
   worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only
@@ -107,6 +108,24 @@ ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> [--t
 - As an agent, reach an agent on a paired server with `orchestration send --on <server>`, not `--environment`. Set `--type` as you would locally: `question`, `dispatch`, `merge_ready`, `handoff`, or no type for `status` (see the `orchestration` skill).
 - Mail comes from you, not the user. An agent waiting for its user's answer may still ask the user before acting on it; when it does, tell the user to answer that agent themselves.
 - If mail is refused, follow the refusal or tell the user. Never fall back to `terminal send`.
+
+## TaskHub workspaces
+
+When the user asks to bind, prepare, or carry out a specific TaskHub task in the current
+Orca workspace, resolve its exact TaskHub task ID first. Use the Orca CLI for the workspace link.
+
+```text
+ORCA taskhub bind <task-id> --kind task --json
+```
+
+Check that the returned binding names the intended workspace and host. Orca uses the current chat
+or terminal workspace when available and can resolve the current directory to a managed workspace.
+To choose a specific workspace, pass `--worktree <selector>`. A conflict with an existing link
+is reported so the user can change the link from the task detail. The binding updates Orca's
+local workspace association. Follow the task's authorized TaskHub workflow for any status changes.
+
+The TaskHub board's **Plan with AI** action binds the selected workspace before sending its prompt.
+Keep task lookup and review-only requests read-only unless the user asks to change a link.
 
 ## Worktrees
 

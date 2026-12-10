@@ -98,6 +98,14 @@ export function formatGroupHelp(specs: CommandSpec[], groupPath: string[]): stri
 
 function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   const command = commandPath.join(' ')
+  if (command === 'taskhub bind' || command === 'taskhub unbind') {
+    if (flag === 'kind') {
+      return '--kind <task|review>    Task workspace or review conversation'
+    }
+    if (flag === 'task-id') {
+      return '--task-id <id>         Verified TaskHub task ID'
+    }
+  }
   const scopedHelp = formatCommandScopedFlagHelp(command, flag)
   if (scopedHelp) {
     return scopedHelp

@@ -1,10 +1,13 @@
 import { agentSessionProviderHandleChainHead } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import {
   sameTaskHubConversation,
   sameTaskHubWorkspace,
   taskHubWorkspaceBinding,
-  type TaskHubBinding
+  type TaskHubBinding,
+  type TaskHubWorkspaceBinding
 } from '../../../../../../shared/taskhub/taskhub-binding'
 import type { RpcContext } from '../../../core'
 import type { TaskHubConversationParams } from '../../../../../../shared/rpc-contract/taskhub/taskhub-params'
@@ -40,8 +43,9 @@ async function localConversation(
     if (
       !session ||
       session.location.executionHostId !== 'local' ||
-      !handle ||
+      (!handle && params.kind !== 'task') ||
       (session.provider === 'codex' &&
+        handle &&
         params.codexThreadId &&
         handle.nativeId !== params.codexThreadId)
     ) {
@@ -91,13 +95,38 @@ async function localConversation(
   }
 }
 
+async function managedWorkspaceBinding(
+  selector: string,
+  { runtime }: RpcContext
+): Promise<TaskHubWorkspaceBinding> {
+  const workspace = await runtime.showManagedWorktree(selector, undefined, { matchFolders: true })
+  return { workspaceId: workspace.id, hostId: workspace.hostId ?? LOCAL_EXECUTION_HOST_ID }
+}
+
 export async function changeTaskHubConversation(
   params: ConversationInput,
   ctx: RpcContext,
   remove: boolean
 ) {
   requireTaskHubOwner(ctx)
-  const binding = await localConversation(params, ctx)
+  if (params.worktree && params.kind === 'review') {
+    throw new Error('Review bindings require a verified Orca conversation.')
+  }
+  let conversation: TaskHubBinding | null = null
+  let workspaceBinding: TaskHubWorkspaceBinding
+  if (params.worktree) {
+    workspaceBinding = await managedWorkspaceBinding(params.worktree, ctx)
+  } else {
+    conversation = await localConversation(params, ctx)
+    workspaceBinding = taskHubWorkspaceBinding(conversation)
+  }
+  const binding = conversation ?? workspaceBinding
+  if (
+    isFloatingWorkspaceId(workspaceBinding.workspaceId) &&
+    (params.worktree || params.kind === 'task')
+  ) {
+    throw new Error('Choose a managed Orca workspace with --worktree.')
+  }
   const account = await readTaskHub(['workbench', 'me'], parseTaskHubWorkbenchAccount)
   if (!account.ok) {
     throw new Error(`Could not verify TaskHub account (${account.error}).`)
@@ -107,7 +136,10 @@ export async function changeTaskHubConversation(
   const links = (await store.conversationLinks(accountId, [params.taskId]))[params.taskId]
   const kind =
     params.kind ??
-    (links?.review && sameTaskHubConversation(links.review, binding) ? 'review' : 'task')
+    (conversation && links?.review && sameTaskHubConversation(links.review, conversation)
+      ? 'review'
+      : 'task')
+  const reviewBinding = kind === 'review' ? conversation : null
   if (kind === 'review' || !tasks.some((task) => task.id === params.taskId)) {
     const task = await readTaskHub(['task', 'show', '--id', params.taskId], (value) =>
       parseTaskHubDetail(value, params.taskId)
@@ -117,15 +149,17 @@ export async function changeTaskHubConversation(
     }
   }
   const current = kind === 'review' ? (links?.review ?? null) : (links?.workspace ?? null)
-  const matches =
-    kind === 'review'
-      ? links?.review && sameTaskHubConversation(links.review, binding)
-      : sameTaskHubWorkspace(links?.workspace ?? null, binding)
+  const matches = reviewBinding
+    ? links?.review && sameTaskHubConversation(links.review, reviewBinding)
+    : sameTaskHubWorkspace(links?.workspace ?? null, workspaceBinding)
   if (current && !matches) {
     if (remove) {
       return { taskId: params.taskId, kind, binding: null }
     }
-    throw new Error('This TaskHub slot is already bound. Change the binding from the task detail.')
+    const target = kind === 'review' ? 'review conversation' : 'workspace'
+    throw new Error(
+      `This TaskHub task already has a different ${target}. Change it from task details.`
+    )
   }
   const saved =
     kind === 'review'
@@ -133,17 +167,17 @@ export async function changeTaskHubConversation(
           accountId,
           params.taskId,
           'review',
-          remove ? null : binding,
+          remove ? null : reviewBinding,
           links?.review ?? null
         )
       : await store.changeTaskWorkspace(
           accountId,
           params.taskId,
-          remove ? null : taskHubWorkspaceBinding(binding),
+          remove ? null : workspaceBinding,
           links?.workspace ?? null
         )
   if (!saved) {
-    throw new Error('The conversation binding changed. Re-open the task and retry.')
+    throw new Error('The TaskHub binding changed. Re-open the task and retry.')
   }
   await publishTaskHubRefresh().catch(() => {})
   return { taskId: params.taskId, kind, binding: remove ? null : binding }

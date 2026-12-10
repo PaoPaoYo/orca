@@ -9,6 +9,7 @@ export const TaskHubConversationParams = lazyZodSchema(() =>
       orcaSessionId: z.string().min(1).max(1024).optional(),
       paneKey: z.string().min(1).max(1024).optional(),
       codexThreadId: z.string().min(1).max(1024).optional(),
+      worktree: z.string().min(1).max(8192).optional(),
       kind: z.enum(['task', 'review']).optional()
     })
     .strict()

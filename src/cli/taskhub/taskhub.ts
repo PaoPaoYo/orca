@@ -3,27 +3,51 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { getCallerWorkspaceIds } from '../workspace-selection/caller-host-worktree-selection'
+import {
+  getRequiredWorktreeSelector,
+  resolveCurrentWorktreeSelector
+} from '../workspace-selection/workspace-selector'
+import { isFloatingWorkspaceId } from '../../shared/workspace/identity/floating-workspace-worktree'
+import type { TaskHubConversationKind } from '../../shared/taskhub/taskhub-binding'
 
 function changeBinding(remove: boolean): CommandHandler {
-  return async ({ client, flags, json }) => {
+  return async ({ client, cwd, flags, json }) => {
     const taskId = getRequiredStringFlag(flags, 'task-id')
     const kind = getOptionalStringFlag(flags, 'kind')
     if (kind !== undefined && kind !== 'task' && kind !== 'review') {
-      throw new Error('--kind must be task or review')
+      throw new RuntimeClientError('invalid_argument', '--kind must be task or review')
+    }
+    const orcaSessionId = readInjectedAgentSessionId()
+    const paneKey = process.env.ORCA_PANE_KEY
+    const codexThreadId = process.env.CODEX_THREAD_ID
+    let worktree: string | undefined
+    if (flags.has('worktree')) {
+      if (kind === 'review') {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--worktree is only for task workspace bindings'
+        )
+      }
+      worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+    } else if (!orcaSessionId && (kind === 'task' || (!kind && !paneKey && !codexThreadId))) {
+      const workspaceId = client.isRemote
+        ? undefined
+        : getCallerWorkspaceIds().find((id) => !isFloatingWorkspaceId(id))
+      worktree = workspaceId
+        ? `id:${workspaceId}`
+        : await resolveCurrentWorktreeSelector(cwd, client, 'current')
     }
     const method = remove ? 'taskhub.unbindConversation' : 'taskhub.bindConversation'
-    const receipt = await client.call(method, {
+    const receipt = await client.call<{ kind: TaskHubConversationKind }>(method, {
       taskId,
-      kind,
-      orcaSessionId: readInjectedAgentSessionId(),
-      paneKey: process.env.ORCA_PANE_KEY,
-      codexThreadId: process.env.CODEX_THREAD_ID
+      ...(worktree ? { kind: 'task', worktree } : { kind, orcaSessionId, paneKey, codexThreadId })
     })
-    printResult(receipt, json, () =>
-      remove
-        ? 'TaskHub conversation detached.'
-        : 'Current Orca conversation linked to TaskHub task.'
-    )
+    printResult(receipt, json, ({ kind: boundKind }) => {
+      const target = boundKind === 'review' ? 'review conversation' : 'workspace'
+      return remove ? `TaskHub ${target} detached.` : `Orca ${target} linked to TaskHub task.`
+    })
   }
 }
 

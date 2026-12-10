@@ -5,15 +5,19 @@ export const TASKHUB_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['taskhub', 'bind'],
     summary: 'Link the current Orca workspace or review conversation with a TaskHub task',
-    usage: 'orca taskhub bind <task-id> [--kind task|review] [--json]',
-    allowedFlags: [...CLI_GLOBAL_FLAGS, 'task-id', 'kind'],
-    positionalArgs: ['task-id']
+    usage: 'orca taskhub bind <task-id> [--kind task|review] [--worktree <selector>] [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'task-id', 'kind', 'worktree'],
+    positionalArgs: ['task-id'],
+    notes: [
+      'Use --kind task to bind your current workspace. --worktree selects a specific workspace.',
+      'A task linked to a different workspace must be relocated from its TaskHub details.'
+    ]
   },
   {
     path: ['taskhub', 'unbind'],
     summary: 'Detach the current Orca workspace or review conversation from a TaskHub task',
-    usage: 'orca taskhub unbind <task-id> [--kind task|review] [--json]',
-    allowedFlags: [...CLI_GLOBAL_FLAGS, 'task-id', 'kind'],
+    usage: 'orca taskhub unbind <task-id> [--kind task|review] [--worktree <selector>] [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'task-id', 'kind', 'worktree'],
     positionalArgs: ['task-id']
   },
   {
