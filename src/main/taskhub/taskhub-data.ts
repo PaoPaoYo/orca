@@ -19,6 +19,7 @@ const workbenchItem = lazyZodSchema(() =>
     plannedEndAt: z.string().nullish(),
     dueAt: z.string().nullish(),
     updatedAt: z.string().nullish(),
+    progressPercent: z.number().min(0).max(100).nullish().catch(null),
     pendingChecklistRevision: z.object({ state: z.string() }).nullish()
   })
 )
@@ -69,6 +70,7 @@ export function parseTaskHubWorkbench(value: unknown): TaskHubTask[] {
       plannedEndAt,
       dueAt,
       updatedAt,
+      progressPercent,
       pendingChecklistRevision
     } = row.data
     const roles = new Set<TaskHubRole>(tasks.get(targetId)?.roles)
@@ -92,6 +94,7 @@ export function parseTaskHubWorkbench(value: unknown): TaskHubTask[] {
         plannedEndAt: plannedEndAt ?? '',
         ...(dueAt ? { dueAt } : {}),
         ...(updatedAt ? { updatedAt } : {}),
+        ...(progressPercent != null ? { progressPercent } : {}),
         ...(pendingChecklistRevision
           ? { pendingRevision: ['pending', 'proposed'].includes(pendingChecklistRevision.state) }
           : {})

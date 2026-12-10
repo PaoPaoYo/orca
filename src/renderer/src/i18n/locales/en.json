@@ -16,6 +16,7 @@
     "viewLinkedTask": "View TaskHub task",
     "viewLinkedTasks": "View TaskHub tasks",
     "statusUnavailable": "Status unavailable",
+    "progressUnavailable": "Progress unavailable",
     "workspaceStatusTooltip": "TaskHub · {{status}}",
     "linkedTaskCount": "{{count}} linked TaskHub tasks",
     "retryReviewProposal": "Retry reading review recommendation",

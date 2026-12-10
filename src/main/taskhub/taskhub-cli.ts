@@ -114,24 +114,26 @@ async function readWorkspaceTasks(): Promise<TaskHubResult<TaskHubWorkspaceTask[
   const bindings = await store.linkedWorkspaces(account.data.accountId)
   const ids = Object.keys(bindings)
   const tasks = new Map(account.data.tasks.map((task) => [task.id, task]))
-  if (ids.some((id) => !tasks.has(id))) {
+  if (ids.some((id) => tasks.get(id)?.progressPercent == null)) {
     for (const task of await enrichTaskHubBoard(account.data)) {
       tasks.set(task.id, task)
     }
   }
   const linked = await mapWithConcurrency(ids, 3, async (taskId): Promise<TaskHubWorkspaceTask> => {
     const task = tasks.get(taskId)
-    const detail = task
-      ? null
-      : await readTaskHub(['task', 'show', '--id', taskId], (value) =>
-          parseTaskHubDetail(value, taskId)
-        )
-    const current = task ?? (detail?.ok ? detail.data : null)
+    const detail =
+      task?.progressPercent != null
+        ? null
+        : await readTaskHub(['task', 'show', '--id', taskId], (value) =>
+            parseTaskHubDetail(value, taskId)
+          )
+    const current = detail?.ok ? detail.data : task
     return {
       binding: bindings[taskId],
       taskId,
       code: current?.code ?? '',
-      status: current?.status ?? ''
+      status: current?.status ?? '',
+      progressPercent: current?.progressPercent ?? null
     }
   })
   return { ok: true, data: linked }

@@ -39,7 +39,8 @@ function publish(tasks: TaskHubWorkspaceTask[]) {
           (task, index) =>
             task.taskId === next[index].taskId &&
             task.code === next[index].code &&
-            task.status === next[index].status
+            task.status === next[index].status &&
+            task.progressPercent === next[index].progressPercent
         )
         ? old
         : next

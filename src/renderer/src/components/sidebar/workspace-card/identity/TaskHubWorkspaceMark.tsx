@@ -1,4 +1,4 @@
-import { ListChecks } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -20,9 +20,17 @@ export function TaskHubWorkspaceMark({
     return null
   }
   const multiple = tasks.length > 1
-  const { icon: Icon, color } = multiple
-    ? { icon: ListChecks, color: 'text-muted-foreground' }
-    : taskHubStatusIcon(first.status)
+  const color = multiple ? 'text-muted-foreground' : taskHubStatusIcon(first.status).color
+  const progresses = tasks.flatMap(({ progressPercent }) =>
+    progressPercent == null ? [] : [progressPercent]
+  )
+  const min = Math.min(...progresses)
+  const max = Math.max(...progresses)
+  const progress = progresses.length === 0 ? '—' : min === max ? `${min}%` : `${min}–${max}%`
+  const progressLabel = (percent: number | null) =>
+    percent == null
+      ? t('taskHub.progressUnavailable', 'Progress unavailable')
+      : t('taskHub.taskProgress', '{{percent}}% complete', { percent })
   const statusLabel = (status: string) =>
     status ? taskHubStatus(t, status) : t('taskHub.statusUnavailable', 'Status unavailable')
   const label = multiple
@@ -30,26 +38,30 @@ export function TaskHubWorkspaceMark({
     : t('taskHub.workspaceStatusTooltip', 'TaskHub · {{status}}', {
         status: statusLabel(first.status)
       })
+  const detail = `${label} · ${multiple && progresses.length > 0 ? progress : progressLabel(first.progressPercent)}`
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span
-          className={cn('mr-1.5 inline-flex shrink-0 items-center', color)}
-          role="img"
-          aria-label={label}
-          data-taskhub-workspace-status={multiple ? 'multiple' : first.status}
-        >
-          <Icon className="size-3.5" aria-hidden="true" />
+        <span className={cn('mr-1.5 inline-flex shrink-0 items-center', color)}>
+          <Badge
+            variant="workspaceTaskProgress"
+            role="img"
+            aria-label={detail}
+            data-taskhub-workspace-status={multiple ? 'multiple' : first.status}
+          >
+            {progress}
+          </Badge>
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
         {multiple
           ? tasks.map((task) => (
               <div key={task.taskId}>
-                {task.code || task.taskId} · {statusLabel(task.status)}
+                {task.code || task.taskId} · {statusLabel(task.status)} ·{' '}
+                {progressLabel(task.progressPercent)}
               </div>
             ))
-          : label}
+          : detail}
       </TooltipContent>
     </Tooltip>
   )

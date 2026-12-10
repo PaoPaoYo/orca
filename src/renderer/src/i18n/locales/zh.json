@@ -16,6 +16,7 @@
     "viewLinkedTask": "查看 TaskHub 任务",
     "viewLinkedTasks": "查看 TaskHub 任务",
     "statusUnavailable": "状态暂不可用",
+    "progressUnavailable": "进度暂不可用",
     "workspaceStatusTooltip": "TaskHub · {{status}}",
     "linkedTaskCount": "已关联 {{count}} 个 TaskHub 任务",
     "retryReviewProposal": "重试读取验收建议",

@@ -76,6 +76,7 @@ export type TaskHubWorkspaceTask = {
   taskId: string
   code: string
   status: string
+  progressPercent: number | null
 }
 
 export type TaskHubBusinessRecord = {
