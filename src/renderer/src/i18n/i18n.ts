@@ -73,7 +73,7 @@ const orcaI18n = createOrcaI18n({
   loadCatalog: loadLocaleCatalog,
   taskHubBrand:
     typeof document !== 'undefined' &&
-    document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content ===
+    document.querySelector?.<HTMLMetaElement>('meta[name="application-name"]')?.content ===
       TASKHUB_PRODUCT_NAME,
   // Inline defaults cover most English; sync:localization-runtime-catalog retains plural/dynamic/edited entries. en.json remains the translator source for lazy catalogs.
   englishResources: enRuntimeRequired,

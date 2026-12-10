@@ -43,7 +43,7 @@ export function taskHubCardSession(thread: AgentPaneThread | undefined): CardSes
     case 'working':
     case 'monitoring':
       return { attention: 'working', state: 'running' }
-    default:
+    case null:
       return { attention: 'none', state: state === 'done' || state === 'idle' ? 'idle' : 'unknown' }
   }
 }
